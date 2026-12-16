@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -128,6 +128,24 @@ class ApplicationCreate(BaseModel):
         if not value:
             raise ValueError("This field cannot be blank")
         return value
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("message")
+    @classmethod
+    def strip_message(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("message cannot be blank")
+        return value
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    recommended_tours: list[TourResponse]
+    source: Literal["gemini", "fallback"]
 
 
 class ApplicationResponse(BaseModel):

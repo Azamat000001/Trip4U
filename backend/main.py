@@ -1,9 +1,11 @@
 from typing import List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session, joinedload
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
+
+import ai_service
 
 from database import Base, engine, get_db
 import models  # Register models before creating the tables.
@@ -11,6 +13,8 @@ from models import Application, Company, Destination, Tour
 from schemas import (
     ApplicationCreate,
     ApplicationResponse,
+    ChatRequest,
+    ChatResponse,
     CompanyResponse,
     DestinationResponse,
     PlanTripRequest,
@@ -41,6 +45,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+def chat_endpoint(request: ChatRequest, http_request: Request, db: Session = Depends(get_db)):
+    client = http_request.client.host if http_request.client else "unknown"
+    if not ai_service.limiter.client_allowed(client):
+        raise HTTPException(status_code=429, detail="Chat rate limit exceeded", headers={"Retry-After": "60"})
+    result = ai_service.chat(db, request.message)
+    if result is None:
+        raise HTTPException(status_code=429, detail="AI rate limit exceeded", headers={"Retry-After": "60"})
+    return result
 
 @app.get("/")
 def home():
