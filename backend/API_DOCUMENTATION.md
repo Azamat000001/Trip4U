@@ -1,0 +1,692 @@
+# Trip4U Backend API
+
+Документация составлена по текущим `main.py`, `schemas.py`, `models.py` и `database.py`. Контракты ниже описывают фактическую реализацию; ограничения и неподтверждённые данные отмечены отдельно.
+
+## 1. Общая информация
+
+- **Название:** Trip4U API, версия `1.0.0`.
+- **Backend-фреймворк:** FastAPI.
+- **Формат:** JSON для тел запросов и ответов; даты передаются строкой ISO 8601 (`YYYY-MM-DD`). Для query-параметров значения передаются в URL.
+- **Локальный адрес:** `http://127.0.0.1:8000`.
+- **Swagger UI:** `http://127.0.0.1:8000/docs`.
+- **CORS:** разрешён только origin `http://localhost:5173` (без завершающего `/`); разрешены все методы и заголовки; `allow_credentials=False`. Для другого origin браузерный запрос будет заблокирован, пока его явно не добавят в настройки.
+- **База:** SQLite-файл `trip4u.db` рядом с `database.py`. SQLAlchemy включает `PRAGMA foreign_keys=ON` для каждого нового соединения.
+
+### Запуск локально
+
+В PowerShell перейдите в папку с `main.py` (`Trip4U_Backend\Trip4U_Backend`) и выполните:
+
+```powershell
+..\.venv\Scripts\python.exe -m uvicorn main:app --reload
+```
+
+Для доступа с другого устройства в локальной сети сервер запускают с `--host 0.0.0.0`; вместо `127.0.0.1` клиенту нужен LAN-адрес компьютера с backend. Это не делает API публично размещённым в интернете.
+
+При импорте `main.py` вызывается `Base.metadata.create_all()`: он создаёт отсутствующие таблицы, но не выполняет миграции существующих таблиц.
+
+## 2. Список маршрутов
+
+В текущем `main.py` обнаружено **14 маршрутов**. Статусы, указанные как стандартные, следуют из FastAPI и текущего обработчика.
+
+| Метод | Путь | Назначение | Успешный статус |
+|---|---|---|---:|
+| GET | `/` | Информация о работающем API | 200 |
+| GET | `/api/tours` | Список активных туров | 200 |
+| GET | `/api/tours/{tour_id}` | Тур по ID | 200 |
+| GET | `/api/tours/search` | Поиск активных туров query-фильтрами | 200 |
+| POST | `/api/tours/search` | Поиск активных туров JSON-фильтрами | 200 |
+| POST | `/api/trips/recommend` | Ранжирование туров по предпочтениям | 200 |
+| POST | `/api/plan-trip` | Подбор вариантов Plan My Trip | 200 |
+| GET | `/api/destinations` | Все направления | 200 |
+| GET | `/api/destinations/{destination_id}` | Одно направление | 200 |
+| GET | `/api/destinations/{destination_id}/tours` | Активные туры направления | 200 |
+| GET | `/api/companies` | Все компании с активными турами | 200 |
+| GET | `/api/companies/{company_id}` | Компания с активными турами | 200 |
+| GET | `/api/companies/{company_id}/tours` | Активные туры компании | 200 |
+| POST | `/api/applications` | Создать заявку | 201 |
+
+### `GET /`
+
+Не API-каталог, а корневой приветственный маршрут. Параметров нет; возвращает статический JSON:
+
+```json
+{
+  "message": "Welcome to Trip4U!",
+  "status": "Backend is running",
+  "database": "Connected"
+}
+```
+
+Строка `database: Connected` формируется статически и сама по себе не является отдельной проверкой состояния SQLite.
+
+Для GET-маршрутов без отдельно описанной ошибки типичные статусы: `200`, `422` для невалидного типа path/query-параметра, `405` при использовании неподдерживаемого метода. Для JSON-маршрутов `422` возвращается при ошибке валидации тела. FastAPI формирует тело ошибки с полем `detail`.
+
+`GET /api/applications/{application_id}` в текущей реализации отсутствует и здесь не документируется. Получение заявки по ID публично не предоставляется.
+
+## 3. Формат объекта тура
+
+`TourResponse` используется в каталоге, деталях, поиске и связанных списках.
+
+| Поле | Тип | Nullable/optional | Назначение |
+|---|---|---|---|
+| `id` | integer | Нет | ID тура в SQLite |
+| `title` | string | Нет | Название |
+| `description` | string | Да | Описание |
+| `price_kgs` | integer | Нет | Цена, записанная в каталоге, KGS |
+| `duration_days` | integer | Нет | Длительность в днях |
+| `departure_location` | string | Да | Место отправления |
+| `interests` | string | Да | Теги одной строкой через запятую, например `Озера, Горы` |
+| `company_id` | integer | Да | ID компании |
+| `destination_id` | integer | Да | ID направления |
+| `company_name` | string | Да | Название связанной компании |
+| `destination_name` | string | Да | Название связанного направления |
+
+Пример фактического объекта из текущего каталога (данные могут измениться при обновлении БД):
+
+```json
+{
+  "id": 1,
+  "title": "Ара Көл Шоу - Саякат",
+  "description": "Трансфер, проживание, гид, каттама",
+  "price_kgs": 1800,
+  "duration_days": 2,
+  "departure_location": "Бишкек",
+  "interests": "Озера, Горы",
+  "company_id": 1,
+  "destination_id": 1,
+  "company_name": "Boorsok travel",
+  "destination_name": "Иссык-Куль"
+}
+```
+
+## 4. Tours
+
+### `GET /api/tours`
+
+Возвращает массив только активных туров. Параметров нет. Каждый элемент имеет формат `TourResponse`.
+
+Пример запроса:
+
+```http
+GET /api/tours
+```
+
+Пример ответа — массив объектов тура из раздела выше, например:
+
+```json
+[
+  {
+    "id": 1,
+    "title": "Ара Көл Шоу - Саякат",
+    "description": "Трансфер, проживание, гид, каттама",
+    "price_kgs": 1800,
+    "duration_days": 2,
+    "departure_location": "Бишкек",
+    "interests": "Озера, Горы",
+    "company_id": 1,
+    "destination_id": 1,
+    "company_name": "Boorsok travel",
+    "destination_name": "Иссык-Куль"
+  }
+]
+```
+
+Если активных туров нет, вернётся `[]`.
+
+### `GET /api/tours/{tour_id}`
+
+Возвращает тур по ID, включая неактивные записи. Это отличается от каталога `GET /api/tours`, который показывает только активные туры.
+
+| Параметр | Тип | Обязательный |
+|---|---|---|
+| `tour_id` (path) | integer | Да |
+
+Пример запроса: `GET /api/tours/1`.
+
+Пример ответа — объект `TourResponse` из раздела «Формат объекта тура».
+
+- `200` — ответ `TourResponse`.
+- `404` — `{"detail":"Tour not found"}`.
+- `422` — `tour_id` не является целым числом.
+
+### `GET /api/tours/search`
+
+Все параметры необязательные. Если они не переданы, возвращаются все активные туры. Указанные фильтры применяются совместно через AND; интересы объединяются между собой через OR.
+
+| Query-параметр | Тип | Ограничения и поведение |
+|---|---|---|
+| `min_price_kgs` | number (float) | Не меньше 0; цена тура должна быть не ниже |
+| `max_price_kgs` | number (float) | Не меньше 0; цена тура должна быть не выше |
+| `destination_id` | integer | Положительный ID |
+| `min_duration_days` | integer | Положительное число; нижняя граница включительно |
+| `max_duration_days` | integer | Положительное число; верхняя граница включительно |
+| `departure_location` | string | Сопоставление через SQL `ILIKE` с переданным значением после `strip()` |
+| `interest` | string, повторяемый | Точное совпадение с отдельным тегом после `strip()` и `casefold()`; совпасть должен хотя бы один переданный тег |
+
+Повторяющиеся интересы передавайте повторяющимся параметром:
+
+```text
+/api/tours/search?interest=Горы&interest=Озера
+```
+
+Пустые значения `interest` отбрасываются; если после этого тегов нет, фильтр по интересам не применяется. В SQLite теги хранятся одной строкой с разделителем-запятой.
+
+Пример сочетания фильтров:
+
+```text
+/api/tours/search?min_price_kgs=1500&max_price_kgs=3000&destination_id=4&min_duration_days=1&max_duration_days=2&departure_location=%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA&interest=%D0%93%D0%BE%D1%80%D1%8B&interest=%D0%9E%D0%B7%D0%B5%D1%80%D0%B0
+```
+
+Ответ — массив `TourResponse`, отсортированный сначала по цене, затем по ID.
+Его элементы имеют ту же структуру, что и элемент ответа `GET /api/tours`.
+
+- `200` — в том числе пустой массив `[]`.
+- `422` — цена или длительность указана отрицательной/нулевой там, где требуется положительное значение; минимальная цена выше максимальной; минимальная длительность выше максимальной; либо значение невозможно преобразовать в объявленный тип.
+
+Важное фактическое отличие: `departure_location` не имеет ограничения длины/непустоты в GET-схеме. Пробелы обрезаются; пустая строка обычно не найдёт тур. Значения `%` и `_` в SQL `LIKE` имеют специальную семантику.
+
+### `POST /api/tours/search`
+
+Существующий альтернативный поиск через JSON. Все поля необязательные; `{}` возвращает все активные туры. Применённые фильтры соединяются через AND.
+
+| JSON-поле | Тип | Ограничения |
+|---|---|---|
+| `max_price_kgs` | integer или null | `>= 0`; только верхняя граница цены |
+| `destination_id` | integer или null | `> 0` |
+| `min_duration_days` | integer или null | `>= 1` |
+| `max_duration_days` | integer или null | `>= 1` |
+| `departure_location` | string или null | длина 1–150 символов согласно Pydantic-схеме |
+
+Пример запроса:
+
+```json
+{
+  "max_price_kgs": 3000,
+  "destination_id": 4,
+  "min_duration_days": 1,
+  "max_duration_days": 2,
+  "departure_location": "Бишкек"
+}
+```
+
+Ответ — массив `TourResponse`, отсортированный по цене. `interest` и минимальная цена в этой POST-схеме не реализованы. При обратном диапазоне длительности вернётся `422`. `max_price_kgs` в POST имеет тип integer, в отличие от float-параметров GET.
+
+Пример ответа: массив тех же объектов `TourResponse`, что и для `GET /api/tours`; если совпадений нет — `[]`.
+
+## 5. Destinations
+
+### Объект `Destination`
+
+| Поле | Тип | Nullable/optional | Назначение |
+|---|---|---|---|
+| `id` | integer | Нет | ID направления |
+| `name` | string | Нет | Название |
+| `region` | string | Да | Регион |
+| `description` | string | Да | Описание |
+
+### `GET /api/destinations`
+
+Возвращает все направления из SQLite, независимо от наличия активных туров. Ответ — массив `Destination`; пустая база даст `[]`.
+
+Пример фактической записи:
+
+```json
+[
+  {"id": 1, "name": "Иссык-Куль", "region": null, "description": null}
+]
+```
+
+### `GET /api/destinations/{destination_id}`
+
+Возвращает один объект `Destination`.
+
+- `200` — направление найдено.
+- `404` — `{"detail":"Destination not found"}`.
+- `422` — ID нельзя преобразовать в integer.
+
+Пример: `GET /api/destinations/1`.
+
+Пример ответа: `{ "id": 1, "name": "Иссык-Куль", "region": null, "description": null }`.
+
+### `GET /api/destinations/{destination_id}/tours`
+
+Возвращает массив активных туров направления; элементы — `TourResponse`, упорядоченные по ID.
+
+- `200` — направление существует; если активных туров нет, ответ `[]`.
+- `404` — направление не существует: `{"detail":"Destination not found"}`.
+- `422` — ID некорректен по типу.
+
+Пример: `GET /api/destinations/1/tours`.
+Пример непустого ответа — массив объектов `TourResponse`; если направление существует, но активных туров нет, фактический ответ `[]`.
+
+## 6. Companies
+
+### Объект `Company`
+
+| Поле | Тип | Nullable/optional | Назначение |
+|---|---|---|---|
+| `id` | integer | Нет | ID компании |
+| `name` | string | Нет | Название |
+| `description` | string | Да | Описание |
+| `phone` | string | Да | Телефон |
+| `email` | string | Да | Email |
+| `website` | string | Да | Сайт |
+| `tours` | array of `TourResponse` | Нет; по схеме default `[]` | Только активные туры в этих публичных ответах |
+
+### `GET /api/companies`
+
+Возвращает все компании по ID. В `tours` у каждой компании включены только активные предложения; компания без активных туров остаётся в списке с `tours: []`.
+
+Пример фактической записи (поля контактов nullable):
+
+```json
+[
+  {
+    "id": 1,
+    "name": "Boorsok travel",
+    "description": null,
+    "phone": null,
+    "email": null,
+    "website": null,
+    "tours": [
+      {
+        "id": 1,
+        "title": "Ара Көл Шоу - Саякат",
+        "description": "Трансфер, проживание, гид, каттама",
+        "price_kgs": 1800,
+        "duration_days": 2,
+        "departure_location": "Бишкек",
+        "interests": "Озера, Горы",
+        "company_id": 1,
+        "destination_id": 1,
+        "company_name": "Boorsok travel",
+        "destination_name": "Иссык-Куль"
+      }
+    ]
+  }
+]
+```
+
+### `GET /api/companies/{company_id}`
+
+Возвращает `Company` с контактными полями и активными турами.
+
+- `200` — компания найдена.
+- `404` — `{"detail":"Company not found"}`.
+- `422` — ID нельзя преобразовать в integer.
+
+Пример: `GET /api/companies/1`.
+
+Пример ответа — один объект из примера `GET /api/companies`, включая массив `tours`.
+
+### `GET /api/companies/{company_id}/tours`
+
+Возвращает массив активных туров компании как `TourResponse`.
+
+- `200` — компания существует; если активных туров нет, `[]`.
+- `404` — компания не существует: `{"detail":"Company not found"}`.
+- `422` — ID некорректен по типу.
+
+Пример: `GET /api/companies/1/tours`.
+Пример ответа — массив объектов `TourResponse`; если компания существует, но активных туров нет, ответ `[]`.
+
+## 7. Applications
+
+Публично доступен только `POST /api/applications`. Публичного GET-маршрута для чтения заявок нет.
+
+### Запрос `POST /api/applications`
+
+Тело `ApplicationCreate`:
+
+| Поле | Тип | Обязательное | Ограничения |
+|---|---|---:|---|
+| `tour_id` | integer | Да | `> 0`; должен указывать на активный тур |
+| `full_name` | string | Да | 1–150 символов; обрезаются пробелы; пустая строка после обрезки запрещена |
+| `phone` | string | Да | 1–30 символов; обрезаются пробелы; пустая строка после обрезки запрещена |
+| `people_count` | integer | Да | `> 0` |
+| `travel_date` | string/date | Да | Дата ISO `YYYY-MM-DD` |
+| `message` | string или null | Нет | Максимум 2000 символов; default `null` |
+
+Пример запроса:
+
+```json
+{
+  "tour_id": 1,
+  "full_name": "Имя Фамилия",
+  "phone": "+996700123456",
+  "people_count": 2,
+  "travel_date": "2026-12-20",
+  "message": "Есть вопрос по поездке"
+}
+```
+
+Успех — `201 Created`. Запись сохраняется в таблицу `applications`; API отображает `full_name` из внутреннего столбца `customer_name`, явно устанавливает `status: "pending"`, а `id` и `created_at` формируются базой/моделью. Ответные поля: `id`, `full_name`, `phone`, `people_count`, `travel_date`, `message`, `status`, `tour_id`, `created_at`. В response-схеме `travel_date`, `message` и `tour_id` допускают null для старых записей; новая заявка через endpoint всегда привязана к существующему активному туру.
+
+Шаблон ответа (значения в угловых скобках заменяются сервером/данными запроса):
+
+```json
+{
+  "id": "<ID созданной записи>",
+  "full_name": "<значение full_name из запроса>",
+  "phone": "<значение phone из запроса>",
+  "people_count": 2,
+  "travel_date": "2026-12-20",
+  "message": "Есть вопрос по поездке",
+  "status": "pending",
+  "tour_id": 1,
+  "created_at": "<дата-время создания>"
+}
+```
+
+`id` в фактическом ответе — integer, `created_at` — datetime. Угловые скобки в шаблоне — поясняющие placeholders, не отправляйте их как значения.
+
+Ошибки:
+
+- `404` с `{"detail":"Active tour not found"}` — тура нет или он неактивен.
+- `422` — отсутствующее/невалидное поле, неверная дата или нарушение ограничений.
+- `500` с `{"detail":"Could not save application"}` — SQLAlchemy-ошибка при записи; выполняется rollback.
+
+Endpoint создаёт только заявку-обращение. Он не подтверждает наличие мест, бронирование или оплату.
+
+## 8. Plan My Trip
+
+### `POST /api/plan-trip`
+
+Тело `PlanTripRequest`:
+
+| Поле | Тип | Обязательное | Ограничения |
+|---|---|---:|---|
+| `budget_kgs` | number (float) | Да | `> 0` |
+| `duration_days` | integer | Да | `> 0` |
+| `people_count` | integer | Да | `> 0` |
+| `departure_location` | string | Да | 1–150 символов; пробелы по краям обрезаются; итог не должен быть пустым |
+| `interests` | array of strings | Да | До 10 значений; пробелы по краям убираются, пустые элементы запрещены; пустой массив разрешён |
+| `travel_date` | string/date | Да | ISO `YYYY-MM-DD` |
+
+Пример запроса:
+
+```json
+{
+  "budget_kgs": 10000,
+  "duration_days": 2,
+  "people_count": 2,
+  "departure_location": "Бишкек",
+  "interests": ["Горы", "Озера"],
+  "travel_date": "2026-12-20"
+}
+```
+
+### Фактический алгоритм
+
+1. Из SQLite выбираются только активные туры.
+2. Применяются ограничения: `price_kgs <= budget_kgs`, `duration_days <= duration_days` из запроса и место отправления через case-insensitive SQL `ILIKE`.
+3. Если передан непустой список интересов, тур остаётся, если совпал **хотя бы один** тег (OR; точное совпадение отдельного CSV-тега после `casefold()`).
+4. Варианты упорядочены по цене, затем по ID.
+5. Для каждого тура возвращаются данные компании и направления, если связи существуют.
+
+### Ответ `PlanTripResponse`
+
+| Поле | Тип | Назначение |
+|---|---|---|
+| `message` | string | Сообщение о результатах |
+| `budget_kgs` | number | Бюджет из запроса |
+| `people_count` | integer | Число людей из запроса |
+| `travel_date` | date | Дата из запроса |
+| `availability_note` | string | Предупреждение, что расписание и наличие не подтверждены |
+| `options` | array of `PlanTripOption` | Подобранные варианты; при отсутствии совпадений `[]` |
+
+Каждый `PlanTripOption` содержит `tour_id`, `title`, `description`, `price_kgs`, `duration_days`, `departure_location`, `interests` (массив тегов), `company_name`, `destination_id`, `destination_name`, `destination_region`, `destination_description`, `estimated_total_kgs`, `price_note`.
+
+Пример фактического варианта из текущих данных (массив может содержать и другие варианты):
+
+```json
+{
+  "tour_id": 8,
+  "title": "Женский тур в Чункурчак",
+  "description": "Трансфер, гид",
+  "price_kgs": 890,
+  "duration_days": 1,
+  "departure_location": "Бишкек",
+  "interests": ["Горы"],
+  "company_name": "Barakat Sisters KG",
+  "destination_id": 7,
+  "destination_name": "Чункурчак",
+  "destination_region": null,
+  "destination_description": null,
+  "estimated_total_kgs": null,
+  "price_note": "В базе указана цена тура, но не указано, является ли она ценой за одного человека. Итог для группы не рассчитан."
+}
+```
+
+Полный пример ответа с одним фактическим совпадением для запроса `budget_kgs: 890`, `duration_days: 1`, `people_count: 2`, `departure_location: "Бишкек"`, `interests: ["Горы"]`, `travel_date: "2026-12-20"`:
+
+```json
+{
+  "message": "Найдены варианты, соответствующие заданным параметрам.",
+  "budget_kgs": 890.0,
+  "people_count": 2,
+  "travel_date": "2026-12-20",
+  "availability_note": "Даты отправления и наличие мест не хранятся в базе и не подтверждены.",
+  "options": [
+    {
+      "tour_id": 8,
+      "title": "Женский тур в Чункурчак",
+      "description": "Трансфер, гид",
+      "price_kgs": 890,
+      "duration_days": 1,
+      "departure_location": "Бишкек",
+      "interests": ["Горы"],
+      "company_name": "Barakat Sisters KG",
+      "destination_id": 7,
+      "destination_name": "Чункурчак",
+      "destination_region": null,
+      "destination_description": null,
+      "estimated_total_kgs": null,
+      "price_note": "В базе указана цена тура, но не указано, является ли она ценой за одного человека. Итог для группы не рассчитан."
+    }
+  ]
+}
+```
+
+Если результатов нет, HTTP-статус остаётся `200`, `options` равно `[]`, а `message` предлагает изменить параметры. Невалидные поля тела дают `422`.
+
+### Финансовые и календарные ограничения
+
+- В модели есть только `price_kgs`; нет признака, что цена указана за одного человека или за группу. API **не умножает** её на `people_count`; `estimated_total_kgs` всегда `null`, а `price_note` поясняет причину.
+- Бюджетный фильтр всё же сравнивает хранимое `price_kgs` напрямую с `budget_kgs`. Поэтому подбор не подтверждает, что бюджет достаточен для всей группы, если цена фактически окажется ценой за человека.
+- `people_count` возвращается, но не влияет на фильтрацию.
+- `travel_date` возвращается, но не фильтрует варианты: у `Tour` нет дат/расписания отправлений. `availability_note` прямо говорит, что дата и наличие мест не подтверждены.
+- Endpoint не создаёт заявку автоматически.
+
+## 9. Дополнительный endpoint рекомендаций
+
+### `POST /api/trips/recommend`
+
+Этот endpoint существует отдельно от `/api/plan-trip` и возвращает массив `RecommendationResponse` (поля `TourResponse` плюс `match_score` и `reasons`).
+
+Все поля `TripPlanRequest` необязательны:
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| `budget_kgs` | integer или null | `>= 0` |
+| `duration_days` | integer или null | 1–60 |
+| `departure_location` | string или null | длина 1–150 |
+| `interests` | array of strings | default `[]`, до 10 |
+
+Пример запроса:
+
+```json
+{
+  "budget_kgs": 10000,
+  "duration_days": 1,
+  "departure_location": "Бишкек",
+  "interests": ["Горы"]
+}
+```
+
+Ответ — массив `RecommendationResponse`. Пример фактического первого элемента для запроса выше и текущих данных:
+
+```json
+[
+  {
+    "id": 8,
+    "title": "Женский тур в Чункурчак",
+    "description": "Трансфер, гид",
+    "price_kgs": 890,
+    "duration_days": 1,
+    "departure_location": "Бишкек",
+    "interests": "Горы",
+    "company_id": 8,
+    "destination_id": 7,
+    "company_name": "Barakat Sisters KG",
+    "destination_name": "Чункурчак",
+    "match_score": 100,
+    "reasons": [
+      "Стоимость укладывается в указанный бюджет",
+      "Совпали интересы: горы",
+      "Продолжительность совпадает с желаемой",
+      "Совпадает место отправления"
+    ]
+  }
+]
+```
+
+Бюджет — жёсткий потолок: более дорогие туры исключаются. Остальные критерии влияют на рейтинг по весам бюджет 40%, интересы 30%, длительность 20%, отправление 10%; используются только веса переданных критериев с перенормированием. Несовпадение интересов/места/длительности не обязательно исключает тур. При пустом теле endpoint возвращает `422` с `Provide at least one planning preference`. Иначе ответ `200` — массив, в том числе `[]`.
+
+## 10. Объект Application
+
+| Поле ответа | Тип | Nullable/optional | Источник/назначение |
+|---|---|---|---|
+| `id` | integer | Нет | ID записи |
+| `full_name` | string | Нет | API-имя; в модели хранится как `customer_name` |
+| `phone` | string | Нет | Контакт заявителя |
+| `people_count` | integer | Нет | Число участников |
+| `travel_date` | date | Да в response-модели | Желаемая дата |
+| `message` | string | Да | Комментарий |
+| `status` | string | Нет | Для новых заявок через API — `pending` |
+| `tour_id` | integer | Да в response-модели | Связанный тур; nullable для исторических строк |
+| `created_at` | datetime | Нет | Время создания из ORM default `datetime.utcnow` |
+
+Статус на уровне SQLAlchemy-модели по умолчанию — `new`, но endpoint POST явно записывает `pending`. В базе могут встречаться оба значения для записей, созданных разными путями/версиями.
+
+## 11. JavaScript `fetch()`
+
+Задайте backend URL для конкретного окружения. Не используйте временный tunnel URL как постоянный адрес.
+
+```js
+const API_BASE_URL = "https://YOUR-BACKEND-URL";
+```
+
+### 1. Список туров
+
+```js
+const tours = await fetch(`${API_BASE_URL}/api/tours`).then((r) => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+});
+```
+
+### 2. Поиск с несколькими интересами
+
+```js
+const params = new URLSearchParams({
+  min_price_kgs: "1500",
+  max_price_kgs: "10000",
+  min_duration_days: "1",
+  max_duration_days: "3",
+  departure_location: "Бишкек",
+});
+params.append("interest", "Горы");
+params.append("interest", "Озера");
+
+const results = await fetch(`${API_BASE_URL}/api/tours/search?${params}`).then((r) => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+});
+```
+
+### 3. Детали тура
+
+```js
+const tour = await fetch(`${API_BASE_URL}/api/tours/1`).then((r) => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+});
+```
+
+### 4. Направления
+
+```js
+const destinations = await fetch(`${API_BASE_URL}/api/destinations`).then((r) => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+});
+```
+
+### 5. Компании
+
+```js
+const companies = await fetch(`${API_BASE_URL}/api/companies`).then((r) => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+});
+```
+
+### 6. Создать заявку
+
+```js
+const application = await fetch(`${API_BASE_URL}/api/applications`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    tour_id: 1,
+    full_name: "Имя Фамилия",
+    phone: "+996700123456",
+    people_count: 2,
+    travel_date: "2026-12-20",
+    message: "Есть вопрос по поездке",
+  }),
+}).then(async (r) => {
+  const body = await r.json();
+  if (!r.ok) throw new Error(JSON.stringify(body));
+  return body;
+});
+```
+
+### 7. Plan My Trip
+
+```js
+const plan = await fetch(`${API_BASE_URL}/api/plan-trip`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    budget_kgs: 10000,
+    duration_days: 2,
+    people_count: 2,
+    departure_location: "Бишкек",
+    interests: ["Горы", "Озера"],
+    travel_date: "2026-12-20",
+  }),
+}).then(async (r) => {
+  const body = await r.json();
+  if (!r.ok) throw new Error(JSON.stringify(body));
+  return body;
+});
+```
+
+## 12. Доступ, безопасность и границы продукта
+
+- Авторизация и роли не реализованы. Каталог, компании, направления, поиск и Plan My Trip публичны.
+- Создание заявки тоже публичное; предусмотренных API-защит от спама/лимитов запросов в текущем коде нет.
+- Персональные данные принимаются в `POST /api/applications`. Публичного GET для чтения заявок нет.
+- Онлайн-оплаты нет. `POST /api/applications` создаёт обращение, а не подтверждённое бронирование.
+- Наличие мест и расписание отправлений не хранятся и не проверяются.
+- Цена в каталоге — целое число KGS без сведений о basis (за человека или за группу). Plan My Trip не рассчитывает подтверждённый итог для группы.
+- Фото, программа тура, включённые услуги отдельными структурированными полями в текущих моделях/API не представлены.
+- Списки возвращаются целиком, пагинации в текущих endpoints нет.
+- SQLite включена с enforcement внешних ключей на соединениях. При этом FK-модельные поля допускают NULL; response-заявки также допускают nullable `tour_id` и `travel_date` для исторических строк.
+- CORS разрешает только `http://localhost:5173`. `allow_credentials` выключен; токены/cookies текущий API не использует.
+
+## 13. Источники контракта и неизвестные данные
+
+Контракт основан на текущих `main.py`, `schemas.py`, `models.py`, `database.py` и существующей SQLite-базе. На момент чтения база содержала 10 туров, 9 компаний, 7 направлений и 2 заявки; состав каталога может измениться. Контакты компании, регионы и описания направлений могут быть `null`. Неизвестные поля (например, расписание, наличие, цена за человека) backend не вычисляет и не гарантирует.
