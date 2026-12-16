@@ -8,7 +8,12 @@
 [![Live Backend API](https://img.shields.io/badge/Backend_API-FastAPI_Swagger-10b981?style=for-the-badge)](https://trip4u-backend.onrender.com/docs)
 [![Figma Prototype](https://img.shields.io/badge/UI%2FUX-Figma_13_Screens-f24e1e?style=for-the-badge)](https://www.figma.com/design/8BrcK7AqcKhNEiyGtyFOhR/Untitled?node-id=0-1&t=QMJ5kEcbSeWg8wcB-1)
 [![Project Docs](https://img.shields.io/badge/Docs-Research_%26_Lean_Canvas-f59e0b?style=for-the-badge)](https://drive.google.com/drive/folders/16JIEMmZYq6TfVG95YDLxbiJOpNysKmC6)
+## 📸 Скриншоты работы Trip4U
 
+![Главная страница Trip4U](docs/screenshots/home.png)
+![AI-консьерж Trip4U](docs/screenshots/ai-chat.png)
+![Умный подбор туров](docs/screenshots/comparin_tours.png)
+![Заявка на тур](docs/screenshots/one's_own_route.png)
 ---
 
 ## 1. The Problem & Real Customer Discovery Evidence
