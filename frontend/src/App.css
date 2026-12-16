@@ -1675,3 +1675,13 @@ dd {
     width: 100%;
   }
 }
+
+.assistant-tours {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0 4px;
+  font-size: 0.9rem;
+}
+.assistant-tours li {
+  margin: 4px 0;
+}

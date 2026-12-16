@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { chatWithAssistant, getAssistantStatus } from '../services/tourApi';
+import { Link } from 'react-router-dom';
+import { chatWithAssistant } from '../services/tourApi';
 import { useLanguage } from '../context/LanguageContext';
 
 function AssistantWidget() {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
-  const [enabled, setEnabled] = useState(null); // null — ещё проверяем
+  // Чат доступен всегда: без ключа Gemini бэкенд отвечает по правилам и каталогу
+  const enabled = true;
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const listRef = useRef(null);
-
-  useEffect(() => {
-    getAssistantStatus()
-      .then((data) => setEnabled(Boolean(data.enabled)))
-      .catch(() => setEnabled(false));
-  }, []);
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
@@ -31,8 +27,8 @@ function AssistantWidget() {
     setInput('');
     setBusy(true);
     try {
-      const data = await chatWithAssistant(next);
-      setMessages([...next, { role: 'assistant', content: data.reply }]);
+      const data = await chatWithAssistant(text);
+      setMessages([...next, { role: 'assistant', content: data.reply, tours: data.recommended_tours }]);
     } catch (err) {
       setMessages([...next, { role: 'assistant', content: err.message, error: true }]);
     } finally {
@@ -62,6 +58,18 @@ function AssistantWidget() {
               >
                 {message.content}
               </p>
+            ))}
+            {messages.map((message, index) => (
+              message.tours && message.tours.length > 0 && (
+                <ul key={`tours-${index}`} className="assistant-tours">
+                  {message.tours.map((tour) => (
+                    <li key={tour.id}>
+                      <Link to={`/tours/${tour.id}`}>{tour.title}</Link>
+                      <span> · {tour.price_kgs} KGS</span>
+                    </li>
+                  ))}
+                </ul>
+              )
             ))}
             {busy && <p className="assistant-msg assistant-msg-bot">{t('assistant_thinking')}</p>}
           </div>

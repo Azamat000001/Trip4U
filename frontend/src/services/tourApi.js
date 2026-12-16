@@ -89,12 +89,10 @@ export function logout(token) {
 
 export { API_BASE_URL };
 
-export function getAssistantStatus() {
-  return request('/api/assistant/status');
-}
-
-export function chatWithAssistant(messages) {
-  return request('/api/assistant/chat', { method: 'POST', body: { messages } });
+// Бэкенд отвечает на каждое сообщение отдельно (без истории), поэтому отправляем только текст.
+// Ответ: { reply, recommended_tours: [...], source: "gemini" | "fallback" }.
+export function chatWithAssistant(message) {
+  return request('/api/chat', { method: 'POST', body: { message } });
 }
 
 export function getAiStatus() {

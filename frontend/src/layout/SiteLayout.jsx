@@ -5,6 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import AuthModal from '../components/AuthModal';
 import AssistantWidget from '../components/AssistantWidget';
 
+// Вход включается, когда бэкенд поддерживает /api/auth/* (VITE_AUTH_ENABLED=true)
+const AUTH_ENABLED = import.meta.env.VITE_AUTH_ENABLED === 'true';
+
 function SiteLayout() {
   const { lang, setLang, t } = useLanguage();
   const { user, logout } = useAuth();
@@ -49,9 +52,9 @@ function SiteLayout() {
               <span className="account-name" title={user.email}>{user.full_name}</span>
               <button className="btn-outline" onClick={logout}>{t('sign_out')}</button>
             </div>
-          ) : (
+          ) : AUTH_ENABLED ? (
             <button className="btn-outline" onClick={() => setAuthOpen(true)}>{t('sign_in')}</button>
-          )}
+          ) : null}
         </div>
       </header>
 

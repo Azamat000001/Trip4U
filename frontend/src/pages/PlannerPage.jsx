@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getTours, parseTripText } from '../services/tourApi';
+import { getTours } from '../services/tourApi';
+import { parseRequest } from '../utils/aiParser';
 import { useLanguage } from '../context/LanguageContext';
 import { images } from '../utils/images';
 import { formatDate, formatDuration, formatNumber, parseInterests } from '../utils/format';
@@ -52,7 +53,8 @@ function PlannerPage() {
     setAiBusy(true);
     setAiError('');
     try {
-      const result = await parseTripText(aiText.trim());
+      // Разбор идёт в браузере (utils/aiParser.js), сервер не нужен
+      const result = { ...parseRequest(aiText.trim()), engine: 'rules' };
       setAiResult(result);
       setForm((prev) => {
         const people = result.people_count || prev.people_count;
