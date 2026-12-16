@@ -1,6 +1,6 @@
 # 🏔️ Trip4U — AI-Powered Tour Aggregator & Smart Trip Planner for Kyrgyzstan
 
-> **Discover Kyrgyzstan Your Way.** An AI-driven travel discovery platform that turns unstructured trip wishes in Russian, English, or Kyrgyz into transparent, ranked local tours in KGS — with explainable match scores and zero price hallucinations.
+> **Discover Kyrgyzstan Your Way.** An AI-driven travel discovery platform that turns unstructured trip wishes in Russian or English into transparent, ranked local tours in KGS — with explainable match scores and zero price hallucinations.
 
 **Hackathon:** Hack Bishkek 2026 • **Track:** Track 2 — Digital City & Community
 
@@ -8,13 +8,15 @@
 [![Live Backend API](https://img.shields.io/badge/Backend_API-FastAPI_Swagger-10b981?style=for-the-badge)](https://trip4u-backend.onrender.com/docs)
 [![Figma Prototype](https://img.shields.io/badge/UI%2FUX-Figma_13_Screens-f24e1e?style=for-the-badge)](https://www.figma.com/design/8BrcK7AqcKhNEiyGtyFOhR/Untitled?node-id=0-1&t=QMJ5kEcbSeWg8wcB-1)
 [![Project Docs](https://img.shields.io/badge/Docs-Research_%26_Lean_Canvas-f59e0b?style=for-the-badge)](https://drive.google.com/drive/folders/16JIEMmZYq6TfVG95YDLxbiJOpNysKmC6)
-## 📸 Скриншоты работы Trip4U
+## 📸 Live Product Screenshots
 
-![Главная страница Trip4U](docs/screenshots/home.png)
-![AI-консьерж Trip4U](docs/screenshots/ai-chat.png)
-![Умный подбор туров](docs/screenshots/compare.png)
-![Заявка на тур](docs/screenshots/planner.png)
----
+| Homepage & KGS Budget Search | Free-Text AI Trip Planner |
+| :---: | :---: |
+| ![Trip4U Homepage](docs/screenshots/home.png) | ![Trip4U AI Planner](docs/screenshots/planner.png) |
+
+| Side-by-Side Tour Comparison | Trilingual AI Concierge (Grounded Catalog) |
+| :---: | :---: |
+| ![Trip4U Tour Comparison](docs/screenshots/compare.png) | <img src="docs/screenshots/ai-chat.png" width="260" alt="Trip4U AI Assistant" /> |
 
 ## 1. The Problem & Real Customer Discovery Evidence
 
