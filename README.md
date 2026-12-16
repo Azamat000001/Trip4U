@@ -122,6 +122,7 @@ Trip4U is architected so the LLM **never hallucinates** tours, prices, dates, or
 | **Figma Prototype** | [Figma 13-Screen Design](https://www.figma.com/design/8BrcK7AqcKhNEiyGtyFOhR/Untitled?node-id=0-1&t=QMJ5kEcbSeWg8wcB-1) | Complete UI/UX design system & Travel DNA flow |
 | **Product & Research Docs** | [Google Drive Folder](https://drive.google.com/drive/folders/16JIEMmZYq6TfVG95YDLxbiJOpNysKmC6) | Customer interviews, Lean Canvas, PM & Risk docs |
 | **Task Board** | [Trello — Trip4U](https://trello.com/b/Dsw8oTgp/trip4u) | Team sprint tracking across roles |
+| **Lean Canvas** | [Trip4U_Lean_Canvas_FINAL.pdf](Trip4U_Lean_Canvas_FINAL.pdf) | 9-block business model canvas |
 
 ---
 
