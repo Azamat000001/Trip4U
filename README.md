@@ -12,8 +12,8 @@
 
 ![Главная страница Trip4U](docs/screenshots/home.png)
 ![AI-консьерж Trip4U](docs/screenshots/ai-chat.png)
-![Умный подбор туров](docs/screenshots/comparin_tours.png)
-![Заявка на тур](docs/screenshots/one'_own_route.png)
+![Умный подбор туров](docs/screenshots/compare.png)
+![Заявка на тур](docs/screenshots/planner.png)
 ---
 
 ## 1. The Problem & Real Customer Discovery Evidence
