@@ -1,3 +1,4 @@
+import os
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
@@ -36,11 +37,15 @@ app = FastAPI(
     version="1.0.0",
 )
 
+cors_origins = {"http://localhost:5173"}
+for origin in os.getenv("CORS_ORIGINS", "").split(","):
+    origin = origin.strip().rstrip("/")
+    if origin and origin != "*":
+        cors_origins.add(origin)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173"
-    ],
+    allow_origins=sorted(cors_origins),
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -9,12 +9,20 @@
 - **Формат:** JSON для тел запросов и ответов; даты передаются строкой ISO 8601 (`YYYY-MM-DD`). Для query-параметров значения передаются в URL.
 - **Локальный адрес:** `http://127.0.0.1:8000`.
 - **Swagger UI:** `http://127.0.0.1:8000/docs`.
-- **CORS:** разрешён только origin `http://localhost:5173` (без завершающего `/`); разрешены все методы и заголовки; `allow_credentials=False`. Для другого origin браузерный запрос будет заблокирован, пока его явно не добавят в настройки.
+- **CORS.** Всегда разрешён `http://localhost:5173`. Переменная окружения Backend `CORS_ORIGINS` добавляет адреса Frontend через запятую. Разрешены все методы и заголовки, `allow_credentials=False`.
 - **База:** SQLite-файл `trip4u.db` рядом с `database.py`. SQLAlchemy включает `PRAGMA foreign_keys=ON` для каждого нового соединения.
+
+### Настройка Render
+
+1. Для Static Site задайте Root Directory `frontend`, Build Command `npm install && npm run build`, Publish Directory `dist` и правило Rewrite `/*` → `/index.html` для маршрутов React Router.
+2. До сборки задайте на Static Site `VITE_API_URL=https://trip4u-backend.onrender.com` без суффикса `/api`. После изменения адреса пересоберите сайт. Без переменной клиент обращается к `http://127.0.0.1:8000`.
+3. В Environment сервиса Backend добавьте фактический адрес Static Site и при необходимости собственный домен. Например, `CORS_ORIGINS=https://my-site.onrender.com,https://travel.example.com`. Указывайте схему, домен и нестандартный порт без пути. Перезапустите Backend после изменения.
+
+Backend читает окружение процесса при запуске. Файл `.env` автоматически не загружается. Пробелы вокруг адресов и завершающие слеши удаляются, пустые элементы, дубликаты и `*` игнорируются. Без дополнительных адресов доступ из браузера по CORS разрешён только для `http://localhost:5173`.
 
 ### Запуск локально
 
-В PowerShell перейдите в папку с `main.py` (`Trip4U_Backend\Trip4U_Backend`) и выполните:
+В PowerShell перейдите в папку с `main.py` (`backend`) и выполните:
 
 ```powershell
 ..\.venv\Scripts\python.exe -m uvicorn main:app --reload
@@ -685,7 +693,7 @@ const plan = await fetch(`${API_BASE_URL}/api/plan-trip`, {
 - Фото, программа тура, включённые услуги отдельными структурированными полями в текущих моделях/API не представлены.
 - Списки возвращаются целиком, пагинации в текущих endpoints нет.
 - SQLite включена с enforcement внешних ключей на соединениях. При этом FK-модельные поля допускают NULL; response-заявки также допускают nullable `tour_id` и `travel_date` для исторических строк.
-- CORS разрешает только `http://localhost:5173`. `allow_credentials` выключен; токены/cookies текущий API не использует.
+- CORS не заменяет авторизацию. Текущий API не использует токены и cookies. Настройки `CORS_ORIGINS` описаны в разделе «Настройка Render».
 
 ## 13. Источники контракта и неизвестные данные
 
