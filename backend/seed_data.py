@@ -7,6 +7,7 @@ Ambiguous existing matches cause the transaction to roll back.
 
 from sqlalchemy.orm import Session
 
+from interests import normalize_csv
 from database import Base, SessionLocal, engine
 from models import Company, Destination, Tour
 
@@ -42,7 +43,7 @@ TOURS = [
         "price_kgs": 1800,
         "duration_days": 2,
         "departure_location": "Бишкек",
-        "interests": "Озера, Горы",
+        "interests": "Озёра, Горы",
         "is_active": True,
         "company_name": "Boorsok travel",
         "destination_name": "Иссык-Куль",
@@ -53,7 +54,7 @@ TOURS = [
         "price_kgs": 9500,
         "duration_days": 2,
         "departure_location": "Бишкек",
-        "interests": "Горы, Походы, Озера, Каньоны",
+        "interests": "Горы, Походы, Озёра, Каньоны",
         "is_active": True,
         "company_name": "Kg.country",
         "destination_name": "Энильчек",
@@ -64,7 +65,7 @@ TOURS = [
         "price_kgs": 9500,
         "duration_days": 2,
         "departure_location": "Бишкек",
-        "interests": "Горы, Походы, Озера, Каньоны",
+        "interests": "Горы, Походы, Озёра, Каньоны",
         "is_active": True,
         "company_name": "Fun Travel",
         "destination_name": "Горнолыжная база Каракол",
@@ -75,7 +76,7 @@ TOURS = [
         "price_kgs": 2700,
         "duration_days": 1,
         "departure_location": "Бишкек",
-        "interests": "Горы, Походы, Озера, Каньоны",
+        "interests": "Горы, Походы, Озёра, Каньоны",
         "is_active": True,
         "company_name": "In Tourists",
         "destination_name": "Горнолыжная база Кашка-Суу",
@@ -86,7 +87,7 @@ TOURS = [
         "price_kgs": 10500,
         "duration_days": 2,
         "departure_location": "Бишкек",
-        "interests": "Горы, Походы, Озера, Каньоны",
+        "interests": "Горы, Походы, Озёра, Каньоны",
         "is_active": True,
         "company_name": "Kettik KG",
         "destination_name": "Ала-Тоо резорт",
@@ -97,7 +98,7 @@ TOURS = [
         "price_kgs": 1800,
         "duration_days": 1,
         "departure_location": "Бишкек",
-        "interests": "Каньон, Озеро, Панорама",
+        "interests": "Каньоны, Озёра, Панорамы",
         "is_active": True,
         "company_name": "KYRGYZSTAN TOUR TRIP",
         "destination_name": "Ак-Сай каньон и Шатылы панорама",
@@ -141,7 +142,7 @@ TOURS = [
         "price_kgs": 1550,
         "duration_days": 1,
         "departure_location": "Бишкек",
-        "interests": "Горы, Походы, Озера, Каньоны",
+        "interests": "Горы, Походы, Озёра, Каньоны",
         "is_active": True,
         "company_name": "AlaToo Trips KG",
         "destination_name": "Горнолыжная база Кашка-Суу",
@@ -185,7 +186,7 @@ def seed_catalog(db: Session) -> dict:
             price_kgs=item["price_kgs"],
             duration_days=item["duration_days"],
             departure_location=item["departure_location"],
-            interests=item["interests"],
+            interests=normalize_csv(item["interests"]),
             is_active=item["is_active"],
             company=companies[item["company_name"]],
             destination=destinations[item["destination_name"]],

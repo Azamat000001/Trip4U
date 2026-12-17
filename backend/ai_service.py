@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import joinedload
 
+from interests import canonical, split_interests
 from models import Destination, Tour
 from schemas import ChatResponse, TourResponse
 
@@ -61,9 +62,10 @@ def has_word(text, word):
 
 
 TAGS = {
-    "горы": ("горы", "гор", "горах", "mountain", "mountains", "тоо", "тоого", "тоолор"),
+    "горы": ("горы", "гора", "гор", "горах", "mountain", "mountains", "тоо", "тоого", "тоолор"),
     "озера": ("озера", "озеро", "озер", "lake", "lakes", "көл", "көлгө", "көлдөр"),
     "походы": ("поход", "походы", "hiking", "trekking", "жөө жүрүш"),
+    "панорамы": ("панорама", "панорамы", "panorama", "panoramas"),
     "каньоны": ("каньон", "каньоны", "canyon", "canyons"),
 }
 PLACES = {
@@ -134,7 +136,7 @@ def catalog_names(tours):
     return {
         "departure_locations": sorted({t.departure_location for t in tours if t.departure_location})[:100],
         "destinations": sorted({t.destination_name for t in tours if t.destination_name})[:100],
-        "interests": sorted({v.strip() for t in tours for v in (t.interests or "").split(",") if v.strip()})[:100],
+        "interests": sorted({v for t in tours for v in split_interests(t.interests)})[:100],
     }
 
 
@@ -299,7 +301,11 @@ def search_catalog(db, params, names):
         filters.append(("destination", Tour.destination.has(Destination.name.in_(matches))))
     if params.interests:
         aliases = {fold(a): key for key, values in TAGS.items() for a in values}
-        normalize_tag = lambda v: aliases.get(fold(v), fold(v))
+
+        def normalize_tag(value):
+            key = fold(canonical(value))
+            return aliases.get(key, key)
+
         wanted = {normalize_tag(v) for v in params.interests if v.strip()}
         raw_values = [r[0] for r in db.query(Tour.interests).filter(Tour.is_active.is_(True)).distinct()
                       if r[0] and any(normalize_tag(tag) in wanted for tag in r[0].split(","))]

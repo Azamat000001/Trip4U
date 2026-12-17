@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 import ai_service
+from interests import interest_keys, split_interests
 
 from database import Base, engine, get_db
 import models  # Register models before creating the tables.
@@ -134,24 +135,17 @@ def search_tours_get(
         )
 
     tours = query.order_by(Tour.price_kgs, Tour.id).all()
-    requested_interests = {
-        value.strip().casefold()
-        for value in (interest or [])
-        if value.strip()
-    }
-    if requested_interests:
-        tours = [
-            tour
-            for tour in tours
-            if requested_interests.intersection(
-                {
-                    item.strip().casefold()
-                    for item in (tour.interests or "").split(",")
-                    if item.strip()
-                }
-            )
-        ]
-    return tours
+    return filter_interests(tours, interest or [])
+
+
+def filter_interests(tours, values):
+    requested = interest_keys(values)
+    if not requested:
+        return tours
+    return [
+        tour for tour in tours
+        if requested.intersection(interest_keys((tour.interests or "").split(",")))
+    ]
 
 
 @app.post("/api/tours/search", response_model=list[TourResponse])
@@ -188,7 +182,7 @@ def search_tours(
             detail="min_duration_days cannot be greater than max_duration_days",
         )
 
-    return query.order_by(Tour.price_kgs).all()
+    return filter_interests(query.order_by(Tour.price_kgs).all(), filters.interests)
 
 
 @app.post("/api/trips/recommend", response_model=list[RecommendationResponse])
@@ -197,11 +191,7 @@ def recommend_trips(
     db: Session = Depends(get_db),
 ):
     """Rank active tours using transparent weighted preference matching."""
-    normalized_interests = {
-        interest.strip().casefold()
-        for interest in preferences.interests
-        if interest.strip()
-    }
+    normalized_interests = interest_keys(preferences.interests)
     has_preferences = any(
         (
             preferences.budget_kgs is not None,
@@ -250,11 +240,7 @@ def recommend_trips(
             reasons.append("Стоимость укладывается в указанный бюджет")
 
         if normalized_interests:
-            tour_interests = {
-                value.strip().casefold()
-                for value in (tour.interests or "").split(",")
-                if value.strip()
-            }
+            tour_interests = interest_keys((tour.interests or "").split(","))
             matched = normalized_interests.intersection(tour_interests)
             interest_score = len(matched) / len(normalized_interests)
             weighted_score += weights["interests"] * interest_score
@@ -320,16 +306,10 @@ def plan_trip(
     )
     tours = query.order_by(Tour.price_kgs, Tour.id).all()
 
-    requested_interests = {
-        value.casefold() for value in request.interests
-    }
+    requested_interests = interest_keys(request.interests)
     options = []
     for tour in tours:
-        tour_interests = [
-            value.strip()
-            for value in (tour.interests or "").split(",")
-            if value.strip()
-        ]
+        tour_interests = split_interests(tour.interests)
         tour_interest_set = {value.casefold() for value in tour_interests}
         # OR logic: keep the tour when at least one selected interest matches.
         if requested_interests and not any(

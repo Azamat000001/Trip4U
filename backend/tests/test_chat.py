@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
@@ -225,6 +226,44 @@ class ChatTests(unittest.TestCase):
         self.assertFalse(self.ai.limiter.gemini_allowed())
         with self.gemini(), patch.object(self.ai.limiter, "client_allowed", return_value=True):
             self.assertEqual(self.chat("Посоветуй тур в горы")[0], 429)
+
+    def test_interest_aliases(self):
+        status, tours = self.request("GET", "/api/tours")
+        self.assertEqual(status, 200)
+        self.assertEqual({v for t in tours for v in t["interests"].split(", ")},
+                         {"Горы", "Каньоны", "Озёра", "Панорамы", "Походы"})
+        for label, old in [("Каньоны", "Каньон"), ("Озёра", "Озеро"),
+                           ("Озёра", " ОЗЕРА "), ("Панорамы", "Панорама"),
+                           ("Горы", "Гора"), ("Походы", "Поход")]:
+            expected = {t["id"] for t in tours if label in t["interests"].split(", ")}
+            query = urlencode({"interest": old})
+            for status, rows in [
+                self.request("GET", "/api/tours/search?" + query),
+                self.request("POST", "/api/tours/search", {"interests": [old]}),
+            ]:
+                self.assertEqual(status, 200)
+                self.assertEqual({t["id"] for t in rows}, expected)
+            status, plan = self.request("POST", "/api/plan-trip", {
+                "budget_kgs": 1000000, "duration_days": 30, "people_count": 1,
+                "departure_location": "Бишкек", "travel_date": "2030-01-01", "interests": [old]})
+            self.assertEqual(status, 200)
+            self.assertEqual({t["tour_id"] for t in plan["options"]}, expected)
+            path = "/api/trips/recommend"
+            status, rows = self.request("POST", path, {"interests": [old, label]})
+            self.assertEqual(status, 200)
+            self.assertEqual((status, rows), self.request("POST", path, {"interests": [label]}))
+            self.assertEqual({t["id"] for t in rows if t["match_score"] == 100}, expected)
+
+    def test_panorama_chat(self):
+        with self.gemini(interests=["Панорама"]):
+            status, result = self.chat("Найди тур с красивыми видами")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["source"], "gemini")
+        self.assertEqual([t["id"] for t in result["recommended_tours"]], [6])
+        os.environ["GEMINI_API_KEY"] = ""
+        status, result = self.chat("Найди тур, панорама")
+        self.assertEqual(status, 200)
+        self.assertEqual([t["id"] for t in result["recommended_tours"]], [6])
 
     def test_existing_endpoints(self):
         for path in ("/", "/api/tours", "/api/tours/1", "/api/destinations",

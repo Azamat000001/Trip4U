@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from typing import Literal, Optional
 
+from interests import normalize_csv
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -16,6 +17,11 @@ class TourResponse(BaseModel):
     destination_id: Optional[int] = None
     company_name: Optional[str] = None
     destination_name: Optional[str] = None
+
+    @field_validator("interests")
+    @classmethod
+    def canonical_interests(cls, value):
+        return normalize_csv(value)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -43,6 +49,7 @@ class CompanyResponse(BaseModel):
 
 class TourSearch(BaseModel):
     # All fields are optional, so an empty request returns every active tour.
+    interests: list[str] = Field(default_factory=list, max_length=10)
     max_price_kgs: Optional[int] = Field(default=None, ge=0)
     destination_id: Optional[int] = Field(default=None, gt=0)
     min_duration_days: Optional[int] = Field(default=None, ge=1)

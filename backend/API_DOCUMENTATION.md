@@ -20,6 +20,19 @@
 
 Backend читает окружение процесса при запуске. Файл `.env` автоматически не загружается. Пробелы вокруг адресов и завершающие слеши удаляются, пустые элементы, дубликаты и `*` игнорируются. Без дополнительных адресов доступ из браузера по CORS разрешён только для `http://localhost:5173`.
 
+### Интересы и обновление SQLite
+
+В каталоге используются **Горы, Каньоны, Озёра, Панорамы, Походы**. API принимает также Гора, Каньон, Озеро, Озера, Панорама и Поход. Регистр и пробелы по краям не влияют на поиск. Варианты одной категории учитываются один раз при расчёте рейтинга. Ответы API нормализуются даже для старой базы. Дополнительные пользовательские категории сохраняются.
+
+Из каталога `backend` запустите `python migrate_interests.py` для предварительной проверки. Для применения укажите новый файл резервной копии вне репозитория. Пример для PowerShell с копией в домашнем каталоге.
+
+```powershell
+python migrate_interests.py --apply --backup "$HOME/trip4u-before-interests.db"
+python migrate_interests.py
+```
+
+По умолчанию используется `trip4u.db` рядом со скриптом. Для другой базы добавьте `--db PATH` в каждую команду. При наличии изменений скрипт создаёт и проверяет копию SQLite, затем обновляет только `tours.interests` в одной транзакции. При ошибке записи изменения откатываются. Повторная проверка должна показать 0 изменений. Копия включает заявки и персональные данные. Храните её на постоянном носителе с ограниченным доступом.
+
 ### Запуск локально
 
 В PowerShell перейдите в папку с `main.py` (`backend`) и выполните:
@@ -83,7 +96,7 @@ Backend читает окружение процесса при запуске. 
 | `price_kgs` | integer | Нет | Цена, записанная в каталоге, KGS |
 | `duration_days` | integer | Нет | Длительность в днях |
 | `departure_location` | string | Да | Место отправления |
-| `interests` | string | Да | Теги одной строкой через запятую, например `Озера, Горы` |
+| `interests` | string | Да | Теги одной строкой через запятую, например `Озёра, Горы` |
 | `company_id` | integer | Да | ID компании |
 | `destination_id` | integer | Да | ID направления |
 | `company_name` | string | Да | Название связанной компании |
@@ -99,7 +112,7 @@ Backend читает окружение процесса при запуске. 
   "price_kgs": 1800,
   "duration_days": 2,
   "departure_location": "Бишкек",
-  "interests": "Озера, Горы",
+  "interests": "Озёра, Горы",
   "company_id": 1,
   "destination_id": 1,
   "company_name": "Boorsok travel",
@@ -130,7 +143,7 @@ GET /api/tours
     "price_kgs": 1800,
     "duration_days": 2,
     "departure_location": "Бишкек",
-    "interests": "Озера, Горы",
+    "interests": "Озёра, Горы",
     "company_id": 1,
     "destination_id": 1,
     "company_name": "Boorsok travel",
@@ -169,12 +182,12 @@ GET /api/tours
 | `min_duration_days` | integer | Положительное число; нижняя граница включительно |
 | `max_duration_days` | integer | Положительное число; верхняя граница включительно |
 | `departure_location` | string | Сопоставление через SQL `ILIKE` с переданным значением после `strip()` |
-| `interest` | string, повторяемый | Точное совпадение с отдельным тегом после `strip()` и `casefold()`; совпасть должен хотя бы один переданный тег |
+| `interest` | string, повторяемый | Точное совпадение с отдельным тегом после нормализации интересов; совпасть должен хотя бы один переданный тег |
 
 Повторяющиеся интересы передавайте повторяющимся параметром:
 
 ```text
-/api/tours/search?interest=Горы&interest=Озера
+/api/tours/search?interest=Горы&interest=Озёра
 ```
 
 Пустые значения `interest` отбрасываются; если после этого тегов нет, фильтр по интересам не применяется. В SQLite теги хранятся одной строкой с разделителем-запятой.
@@ -199,6 +212,7 @@ GET /api/tours
 
 | JSON-поле | Тип | Ограничения |
 |---|---|---|
+| `interests` | array of strings | До 10 тегов, достаточно одного совпадения. По умолчанию `[]` |
 | `max_price_kgs` | integer или null | `>= 0`; только верхняя граница цены |
 | `destination_id` | integer или null | `> 0` |
 | `min_duration_days` | integer или null | `>= 1` |
@@ -304,7 +318,7 @@ GET /api/tours
         "price_kgs": 1800,
         "duration_days": 2,
         "departure_location": "Бишкек",
-        "interests": "Озера, Горы",
+        "interests": "Озёра, Горы",
         "company_id": 1,
         "destination_id": 1,
         "company_name": "Boorsok travel",
@@ -419,7 +433,7 @@ Endpoint создаёт только заявку-обращение. Он не 
   "duration_days": 2,
   "people_count": 2,
   "departure_location": "Бишкек",
-  "interests": ["Горы", "Озера"],
+  "interests": ["Горы", "Озёра"],
   "travel_date": "2026-12-20"
 }
 ```
@@ -428,7 +442,7 @@ Endpoint создаёт только заявку-обращение. Он не 
 
 1. Из SQLite выбираются только активные туры.
 2. Применяются ограничения: `price_kgs <= budget_kgs`, `duration_days <= duration_days` из запроса и место отправления через case-insensitive SQL `ILIKE`.
-3. Если передан непустой список интересов, тур остаётся, если совпал **хотя бы один** тег (OR; точное совпадение отдельного CSV-тега после `casefold()`).
+3. Если передан непустой список интересов, тур остаётся, если совпал **хотя бы один** тег (OR; точное совпадение отдельного CSV-тега после нормализации интересов).
 4. Варианты упорядочены по цене, затем по ID.
 5. Для каждого тура возвращаются данные компании и направления, если связи существуют.
 
@@ -605,7 +619,7 @@ const params = new URLSearchParams({
   departure_location: "Бишкек",
 });
 params.append("interest", "Горы");
-params.append("interest", "Озера");
+params.append("interest", "Озёра");
 
 const results = await fetch(`${API_BASE_URL}/api/tours/search?${params}`).then((r) => {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -672,7 +686,7 @@ const plan = await fetch(`${API_BASE_URL}/api/plan-trip`, {
     duration_days: 2,
     people_count: 2,
     departure_location: "Бишкек",
-    interests: ["Горы", "Озера"],
+    interests: ["Горы", "Озёра"],
     travel_date: "2026-12-20",
   }),
 }).then(async (r) => {
