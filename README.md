@@ -28,8 +28,7 @@ Planning a weekend trip or multi-day tour across Kyrgyzstan today is fragmented,
   - **33% (2 out of 6 respondents)** encountered unexpected hidden fees on-site (such as extra charges for ski rentals and gear) due to unclear tour descriptions.
 - **B2B Market Audit & Interview Outreach (10+ Kyrgyz Tour Agencies):**
   - We audited public Instagram and WhatsApp catalogs of **10+ local tour companies** and manually curated **10 real tours from 9 agencies** into the MVP database — directly confirming how fragmented pricing, dates, and inclusions are across platforms.
-  - We sent **5–10 minute research interview requests** (Dec 15, 2026) via Instagram Direct and WhatsApp (`kettik.kg`, `in_tourists`, `Fun Travels`) and followed up by phone; **0 interview responses** were received within **47–48 hours** (control check Dec 17, 2026). *Note: this tracks responses to our research interview request specifically, documented separately from customer booking inquiries.*
-
+ - We sent **5–10 minute research interview requests** (Dec 15, 2026) via Instagram Direct and WhatsApp (`kettik.kg`, `in_tourists`, `Fun Travels`) and followed up by phone; after **47–48 hours of waiting** (control check Dec 17, 2026), **no interview responses had been received yet**. *Note: this tracks responses to our research interview request specifically, documented separately from customer booking inquiries.*
 ---
 
 ## 2. How Trip4U Works (Core Solution & User Flow)
