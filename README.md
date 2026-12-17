@@ -17,7 +17,7 @@
 
 | Ranked Results & AI Concierge (`RU`) | Travel DNA Quiz Result (`RU`) |
 | :---: | :---: |
-| ![Trip4U Recommendations and AI Assistant](docs/screenshots/Results-ai-chat.jpeg) | ![Trip4U Travel DNA](docs/screenshots/Travel-dna.jpeg) |
+| ![Trip4U Recommendations and AI Assistant](docs/screenshots/Result-ai-chat.jpeg) | ![Trip4U Travel DNA](docs/screenshots/Travel-dna.jpeg) |
 
 ## 1. The Problem & Real Customer Discovery Evidence
 
