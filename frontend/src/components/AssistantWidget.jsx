@@ -4,13 +4,17 @@ import { chatWithAssistant } from '../services/tourApi';
 import { useLanguage } from '../context/LanguageContext';
 
 function AssistantWidget() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const [open, setOpen] = useState(false);
   // Чат доступен всегда: без ключа Gemini бэкенд отвечает по правилам и каталогу
   const enabled = true;
-  const [messages, setMessages] = useState([]);
+  const [history, setHistory] = useState({});
+  const messages = history[lang] || [];
+  const setMessages = (rows) => setHistory((prev) => ({ ...prev, [lang]: rows }));
   const [input, setInput] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState({});
+  const busy = pending[lang];
+  const setBusy = (value) => setPending((prev) => ({ ...prev, [lang]: value }));
   const listRef = useRef(null);
 
   useEffect(() => {
@@ -27,7 +31,7 @@ function AssistantWidget() {
     setInput('');
     setBusy(true);
     try {
-      const data = await chatWithAssistant(text);
+      const data = await chatWithAssistant(text, lang);
       setMessages([...next, { role: 'assistant', content: data.reply, tours: data.recommended_tours }]);
     } catch (err) {
       setMessages([...next, { role: 'assistant', content: err.message, error: true }]);
@@ -65,7 +69,7 @@ function AssistantWidget() {
                   {message.tours.map((tour) => (
                     <li key={tour.id}>
                       <Link to={`/tours/${tour.id}`}>{tour.title}</Link>
-                      <span> · {tour.price_kgs} KGS</span>
+                      <span> · {tour.price_kgs} {t('currency')}</span>
                     </li>
                   ))}
                 </ul>

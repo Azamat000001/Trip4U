@@ -35,7 +35,7 @@ function SiteLayout() {
         </nav>
 
         <div className="header-actions">
-          <div className="lang-switch" role="group" aria-label="Language">
+          <div className="lang-switch" role="group" aria-label={{ en: 'Language', ru: 'Язык', ky: 'Тил' }[lang]}>
             {['en', 'ru', 'ky'].map((code) => (
               <button
                 key={code}

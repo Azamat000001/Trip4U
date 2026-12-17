@@ -7,7 +7,7 @@ import { dnaPhotos } from '../utils/dnaPhotos';
 
 const interestsByInspiration = {
   Mountains: ['Горы', 'Походы'],
-  'Lakes & Nature': ['Озера', 'Каньоны'],
+  'Lakes & Nature': ['Озёра', 'Каньоны'],
   Culture: [],
   Adventure: ['Походы', 'Каньоны'],
 };
@@ -18,16 +18,17 @@ function TravelDnaPage() {
   const questions = content.questions;
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState([]);
+  const [indices, setAnswers] = useState([]);
+  const answers = indices.map((i, step) => questions[step].options[i]);
   const [finished, setFinished] = useState(false);
 
   const current = questions[step];
   const selected = answers[step];
 
-  function choose(option) {
+  function choose(index) {
     setAnswers((prev) => {
       const next = [...prev];
-      next[step] = option;
+      next[step] = index;
       return next;
     });
   }
@@ -113,7 +114,7 @@ function TravelDnaPage() {
               <button
                 key={`${option.label}-${index}`}
                 className={`dna-option ${isSelected ? 'dna-option-selected' : ''}`}
-                onClick={() => choose(option)}
+                onClick={() => choose(index)}
               >
                 <img className="dna-option-img" src={dnaPhotos[step][index]} alt="" />
                 <span className="dna-option-title">{option.label}</span>

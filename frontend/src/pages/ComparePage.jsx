@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { getTour } from '../services/tourApi';
+import { cityName } from '../i18n/catalog';
 import { Link } from 'react-router-dom';
 import { useCompare } from '../context/CompareContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -9,7 +12,23 @@ function ComparePage() {
   const { lang, t } = useLanguage();
   const compare = useCompare();
   const prefs = loadPrefs();
-  const items = compare.items;
+  const [items, setItems] = useState([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    Promise.all(compare.items.map(({ id }) => getTour(id, lang)))
+      .then((rows) => { if (active) setItems(rows); })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [compare.items, lang]);
+
+  if (loading) return <div className="page">{t('loading')}</div>;
+  if (error) return <div className="page" role="alert">{t('load_error', { error })}</div>;
 
   if (items.length === 0) {
     return (
@@ -64,7 +83,7 @@ function ComparePage() {
         <h1>{t('cmp_title')}</h1>
         <p className="lead">{t('cmp_lead')}</p>
         <div className="chips">
-          <span className="chip">{t('chip_departure', { city: prefs.departure_location })}</span>
+          <span className="chip">{t('chip_departure', { city: cityName(prefs.departure_location, lang) })}</span>
           {prefs.travel_date && <span className="chip">{formatDate(prefs.travel_date, lang)}</span>}
           <span className="chip">{t(travelers === 1 ? 'travelers_one' : 'travelers_many', { n: travelers })}</span>
         </div>

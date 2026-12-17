@@ -1,8 +1,10 @@
 from datetime import date, datetime
 from typing import Literal, Optional
 
-from interests import normalize_csv
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+Language = Literal["ru", "en", "ky"]
 
 
 class TourResponse(BaseModel):
@@ -18,10 +20,7 @@ class TourResponse(BaseModel):
     company_name: Optional[str] = None
     destination_name: Optional[str] = None
 
-    @field_validator("interests")
-    @classmethod
-    def canonical_interests(cls, value):
-        return normalize_csv(value)
+    interest_ids: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -102,6 +101,7 @@ class PlanTripOption(BaseModel):
     duration_days: int
     departure_location: Optional[str] = None
     interests: list[str]
+    interest_ids: list[str] = Field(default_factory=list)
     company_name: Optional[str] = None
     destination_id: Optional[int] = None
     destination_name: Optional[str] = None
@@ -138,6 +138,7 @@ class ApplicationCreate(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    lang: Optional[Language] = None
     message: str = Field(min_length=1, max_length=1000)
 
     @field_validator("message")

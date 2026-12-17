@@ -34,7 +34,8 @@ class ChatTests(unittest.TestCase):
         import ai_service
         cls.ai = ai_service
         cls.seed = seed_data
-        seed_data.main()
+        with database.SessionLocal() as db, db.begin():
+            seed_data.seed_catalog(db)
 
     @classmethod
     def tearDownClass(cls):
@@ -264,6 +265,97 @@ class ChatTests(unittest.TestCase):
         status, result = self.chat("Найди тур, панорама")
         self.assertEqual(status, 200)
         self.assertEqual([t["id"] for t in result["recommended_tours"]], [6])
+
+    def test_translated_catalog(self):
+        from interests import CATEGORIES
+        from catalog_text import DESTINATIONS, TOUR_TEXT
+        original = self.request("GET", "/api/tours")
+        self.assertEqual(original, self.request("GET", "/api/tours?lang=ru"))
+        for index, lang in enumerate(("ru", "en", "ky")):
+            status, tours = self.request("GET", "/api/tours?lang=" + lang)
+            self.assertEqual((status, len(tours)), (200, 10))
+            status, destinations = self.request("GET", "/api/destinations?lang=" + lang)
+            self.assertEqual((status, len(destinations)), (200, 7))
+            names = {d["id"]: d["name"] for d in destinations}
+            self.assertEqual(set(names.values()), {(k, *v)[index] for k, v in DESTINATIONS.items()})
+            self.assertEqual({tag for t in tours for tag in t["interest_ids"]}, set(CATEGORIES))
+            for t, ru in zip(tours, original[1]):
+                i = t["id"]
+                expected = TOUR_TEXT[ru["title"]]
+                if index:
+                    self.assertEqual((t["title"], t["description"]), (expected[index-1], expected[index+1]))
+                self.assertEqual(t["destination_name"], names[t["destination_id"]])
+                self.assertEqual(t["company_name"], ru["company_name"])
+                self.assertEqual(t["interest_ids"], ru["interest_ids"])
+                self.assertEqual(t["interests"].split(", "), [CATEGORIES[k][index] for k in t["interest_ids"]])
+                self.assertEqual(self.request("GET", f"/api/tours/{i}?lang={lang}"), (200, t))
+            for path in ("companies/1/tours", "destinations/1/tours", "tours/search"):
+                self.assertIn(tours[0], self.request("GET", f"/api/{path}?lang={lang}")[1])
+            self.assertEqual(self.request("GET", "/api/companies/1?lang=" + lang)[1]["tours"], [tours[0]])
+            self.assertEqual(self.request("GET", "/api/companies?lang=" + lang)[1][0]["tours"], [tours[0]])
+            self.assertEqual(self.request("GET", "/api/destinations/1?lang=" + lang)[1], destinations[0])
+
+    def test_cross_language_filters_and_ranking(self):
+        for lang in ("ru", "en", "ky"):
+            for alias in ("lakes", "Озеро", "Lakes", "Көлдөр"):
+                query = urlencode({"lang": lang, "interest": alias, "departure_location": "Bishkek"})
+                status, rows = self.request("GET", "/api/tours/search?" + query)
+                self.assertEqual((status, len(rows)), (200, 7))
+                body = {"interests": [alias], "departure_location": "Bishkek"}
+                self.assertEqual((status, rows), self.request("POST", "/api/tours/search?lang=" + lang, body))
+            status, ranked = self.request("POST", "/api/trips/recommend?lang=" + lang, body)
+            self.assertEqual(status, 200)
+            self.assertEqual(sum(t["match_score"] == 100 for t in ranked), 7)
+            self.assertIn({"ru": "Совпали", "en": "Matching", "ky": "Дал"}[lang], ranked[0]["reasons"][0])
+            status, plan = self.request("POST", "/api/plan-trip?lang=" + lang, {
+                **body, "people_count": 1, "duration_days": 3, "budget_kgs": 20000, "travel_date": "2030-01-01"})
+            self.assertEqual((status, len(plan["options"])), (200, 7))
+            self.assertEqual(plan["options"][0]["title"], rows[0]["title"])
+            self.assertEqual(plan["options"][0]["interests"], rows[0]["interests"].split(", "))
+
+    def test_language_fallback_and_validation(self):
+        from models import Tour
+        with database.SessionLocal() as db:
+            tour = db.get(Tour, 1)
+            previous = tour.description_en
+            tour.description_en = None
+            original = tour.description
+            db.commit()
+            try:
+                result = self.request("GET", "/api/tours/1?lang=en")[1]
+                self.assertEqual(result["description"], original)
+                self.assertEqual(result["departure_location"], "Bishkek")
+            finally:
+                tour.description_en = previous
+                db.commit()
+        self.assertEqual(self.request("GET", "/api/tours?lang=de")[0], 422)
+        self.assertEqual(self.request("POST", "/api/chat", {"message": "Hi", "lang": "de"})[0], 422)
+
+    def test_chat_selected_language(self):
+        samples = {"ru": "Найди тур в горы на два дня", "en": "Recommend a mountain tour for two days",
+                   "ky": "Тоого эки күнгө саякат сунушта"}
+        for lang, message in samples.items():
+            status, result = self.request("POST", "/api/chat", {"message": message, "lang": lang})
+            self.assertEqual((status, result["source"]), (200, "fallback"))
+            self.assertEqual(result["reply"], self.ai.WORDS[lang]["tours"])
+            self.assertEqual({r["id"] for r in result["recommended_tours"]}, {1, 2, 3, 5})
+            self.assertIn(self.request("GET", "/api/tours/1?lang=" + lang)[1], result["recommended_tours"])
+
+    def test_mismatched_advice_uses_localized_fallback(self):
+        with self.gemini(intent="advice", reply="Возьмите воду и тёплую одежду."):
+            status, result = self.request("POST", "/api/chat", {"message": "What should I pack?", "lang": "en"})
+        self.assertEqual((status, result["source"]), (200, "fallback"))
+        self.assertTrue(result["reply"].startswith(self.ai.WORDS["en"]["fallback"]))
+
+    def test_mock_gemini_language(self):
+        for lang in ("ru", "en", "ky"):
+            with self.gemini(interests=["mountains"]) as send:
+                status, result = self.request("POST", "/api/chat?lang=" + lang, {"message": "Find a tour"})
+                payload = json.loads(send.call_args.args[0].data)
+                self.assertEqual(json.loads(payload["contents"][0]["parts"][0]["text"])["language"], lang)
+                self.assertEqual((status, result["source"]), (200, "gemini"))
+                self.assertEqual(result["reply"], self.ai.WORDS[lang]["tours"])
+                self.assertIn(self.request("GET", "/api/tours/1?lang=" + lang)[1], result["recommended_tours"])
 
     def test_existing_endpoints(self):
         for path in ("/", "/api/tours", "/api/tours/1", "/api/destinations",

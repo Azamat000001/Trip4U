@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { interestIds, interestName } from '../i18n/catalog';
 import { getTour } from '../services/tourApi';
 import ApplicationForm from '../components/ApplicationForm';
 import { useCompare } from '../context/CompareContext';
@@ -19,11 +20,11 @@ function buildReasons(tour, prefs, t, lang) {
         : t('reason_budget_high'),
     );
   }
-  const tags = parseInterests(tour.interests).map((item) => item.toLowerCase());
-  const wanted = (prefs.interests || []).map((item) => item.toLowerCase());
+  const tags = tour.interest_ids ?? interestIds(parseInterests(tour.interests));
+  const wanted = prefs.interests || [];
   if (wanted.length) {
     const matched = wanted.filter((item) => tags.includes(item));
-    reasons.push(matched.length ? t('reason_interests', { list: matched.join(', ') }) : t('reason_no_interests'));
+    reasons.push(matched.length ? t('reason_interests', { list: matched.map((id) => interestName(id, lang)).join(', ') }) : t('reason_no_interests'));
   }
   if (prefs.duration_days) {
     reasons.push(
@@ -52,7 +53,9 @@ function TourDetailsPage() {
 
   useEffect(() => {
     let active = true;
-    getTour(id)
+    setError('');
+    setLoading(true);
+    getTour(id, lang)
       .then((data) => {
         if (active) setTour(data);
       })
@@ -65,9 +68,9 @@ function TourDetailsPage() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, lang]);
 
-  if (loading) return <div className="page"><p className="status-text">{t('loading')}</p></div>;
+  if (loading && String(tour?.id) !== id) return <div className="page"><p className="status-text">{t('loading')}</p></div>;
   if (error || !tour) {
     return (
       <div className="page">
@@ -93,10 +96,10 @@ function TourDetailsPage() {
         </button>
       </div>
 
-      <p className="eyebrow">{(tour.destination_name || 'Kyrgyzstan').toUpperCase()} / {t('detail_eyebrow')}</p>
+      <p className="eyebrow">{(tour.destination_name || (lang === 'en' ? 'Kyrgyzstan' : 'Кыргызстан')).toUpperCase()} / {t('detail_eyebrow')}</p>
       <h1 className="detail-title">{tour.title}</h1>
       <p className="meta">
-        {tour.company_name || t('operator_default')} · {formatDuration(tour.duration_days, t)} · {prefs.travel_date ? dateText : t('dates_flexible')} · {t('starts_in', { city: tour.departure_location || 'Bishkek' })}
+        {tour.company_name || t('operator_default')} · {formatDuration(tour.duration_days, t)} · {prefs.travel_date ? dateText : t('dates_flexible')} · {t('starts_in', { city: tour.departure_location || t('not_specified') })}
       </p>
 
       <div className="gallery">

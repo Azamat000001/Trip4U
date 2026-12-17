@@ -2,12 +2,15 @@ import os
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from sqlalchemy import inspect
 from sqlalchemy.orm import Session, joinedload
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 import ai_service
-from interests import interest_keys, split_interests
+from catalog_text import FIELDS, LANGS
+from interests import interest_keys, split_interests, label
+from localization import company_view, departure, destination_view, field, text, tour_list, tour_view
 
 from database import Base, engine, get_db
 import models  # Register models before creating the tables.
@@ -15,6 +18,7 @@ from models import Application, Company, Destination, Tour
 from schemas import (
     ApplicationCreate,
     ApplicationResponse,
+    Language,
     ChatRequest,
     ChatResponse,
     CompanyResponse,
@@ -29,8 +33,24 @@ from schemas import (
 )
 
 
-# Creates any missing tables in the SQLite database.
-Base.metadata.create_all(bind=engine)
+def check_catalog_schema(bind):
+    """Never serve a partially migrated catalog or alter an old DB on import."""
+    inspector = inspect(bind)
+    for table, fields in FIELDS.items():
+        if inspector.has_table(table):
+            columns = {column["name"] for column in inspector.get_columns(table)}
+            if any(f"{key}_{lang}" not in columns for key in fields for lang in LANGS):
+                raise RuntimeError("Catalog migration required. Preview with python migrate_languages.py "
+                                   "and follow API_DOCUMENTATION.md before starting the server.")
+
+
+if os.getenv("RENDER") == "true":
+    from seed_data import prepare_catalog
+
+    prepare_catalog(engine)
+else:
+    check_catalog_schema(engine)
+    Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Trip4U API",
@@ -54,32 +74,33 @@ app.add_middleware(
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-def chat_endpoint(request: ChatRequest, http_request: Request, db: Session = Depends(get_db)):
+def chat_endpoint(request: ChatRequest, http_request: Request, lang: Optional[Language] = None, db: Session = Depends(get_db)):
+    lang = lang or request.lang or "ru"
     client = http_request.client.host if http_request.client else "unknown"
     if not ai_service.limiter.client_allowed(client):
-        raise HTTPException(status_code=429, detail="Chat rate limit exceeded", headers={"Retry-After": "60"})
-    result = ai_service.chat(db, request.message)
+        raise HTTPException(status_code=429, detail=text(lang, "Слишком много сообщений. Попробуйте позже.", "Chat rate limit exceeded", "Билдирүүлөр өтө көп. Кийинчерээк кайталаңыз."), headers={"Retry-After": "60"})
+    result = ai_service.chat(db, request.message, lang)
     if result is None:
-        raise HTTPException(status_code=429, detail="AI rate limit exceeded", headers={"Retry-After": "60"})
+        raise HTTPException(status_code=429, detail=text(lang, "Лимит запросов к ИИ исчерпан. Попробуйте позже.", "AI rate limit exceeded", "Жасалма интеллектке сурамдардын чеги ашты. Кийинчерээк кайталаңыз."), headers={"Retry-After": "60"})
     return result
 
 @app.get("/")
-def home():
+def home(lang: Language = "ru"):
     return {
-        "message": "Welcome to Trip4U!",
+        "message": text(lang, "Добро пожаловать в Trip4U!", "Welcome to Trip4U!", "Trip4U кызматына кош келиңиз!"),
         "status": "Backend is running",
         "database": "Connected",
     }
 
 
 @app.get("/api/tours", response_model=list[TourResponse])
-def get_tours(db: Session = Depends(get_db)):
+def get_tours(lang: Language = "ru", db: Session = Depends(get_db)):
     """Return active tours stored in the database."""
-    return (
+    return tour_list(
         db.query(Tour)
         .options(joinedload(Tour.company), joinedload(Tour.destination))
         .filter(Tour.is_active.is_(True))
-        .all()
+        .all(), lang
     )
 
 
@@ -92,6 +113,7 @@ def search_tours_get(
     max_duration_days: Optional[int] = Query(default=None, ge=1),
     departure_location: Optional[str] = Query(default=None),
     interest: Optional[List[str]] = Query(default=None),
+    lang: Language = "ru",
     db: Session = Depends(get_db),
 ):
     """Search active tours with optional query-string filters."""
@@ -102,7 +124,7 @@ def search_tours_get(
     ):
         raise HTTPException(
             status_code=422,
-            detail="min_price_kgs cannot be greater than max_price_kgs",
+            detail=text(lang, "Минимальная цена превышает максимальную", "min_price_kgs cannot be greater than max_price_kgs", "Эң төмөн баа эң жогорку баадан ашып кетти"),
         )
     if (
         min_duration_days is not None
@@ -111,7 +133,7 @@ def search_tours_get(
     ):
         raise HTTPException(
             status_code=422,
-            detail="min_duration_days cannot be greater than max_duration_days",
+            detail=text(lang, "Минимальная длительность превышает максимальную", "min_duration_days cannot be greater than max_duration_days", "Эң кыска мөөнөт эң узак мөөнөттөн ашып кетти"),
         )
 
     query = (
@@ -131,11 +153,11 @@ def search_tours_get(
         query = query.filter(Tour.destination_id == destination_id)
     if departure_location is not None:
         query = query.filter(
-            Tour.departure_location.ilike(departure_location.strip())
+            Tour.departure_location.ilike(departure(departure_location))
         )
 
     tours = query.order_by(Tour.price_kgs, Tour.id).all()
-    return filter_interests(tours, interest or [])
+    return tour_list(filter_interests(tours, interest or []), lang)
 
 
 def filter_interests(tours, values):
@@ -151,6 +173,7 @@ def filter_interests(tours, values):
 @app.post("/api/tours/search", response_model=list[TourResponse])
 def search_tours(
     filters: TourSearch,
+    lang: Language = "ru",
     db: Session = Depends(get_db),
 ):
     """Filter active tours using fields currently stored in the database."""
@@ -170,7 +193,7 @@ def search_tours(
         query = query.filter(Tour.duration_days <= filters.max_duration_days)
     if filters.departure_location is not None:
         query = query.filter(
-            Tour.departure_location.ilike(filters.departure_location.strip())
+            Tour.departure_location.ilike(departure(filters.departure_location))
         )
     if (
         filters.min_duration_days is not None
@@ -179,15 +202,16 @@ def search_tours(
     ):
         raise HTTPException(
             status_code=422,
-            detail="min_duration_days cannot be greater than max_duration_days",
+            detail=text(lang, "Минимальная длительность превышает максимальную", "min_duration_days cannot be greater than max_duration_days", "Эң кыска мөөнөт эң узак мөөнөттөн ашып кетти"),
         )
 
-    return filter_interests(query.order_by(Tour.price_kgs).all(), filters.interests)
+    return tour_list(filter_interests(query.order_by(Tour.price_kgs).all(), filters.interests), lang)
 
 
 @app.post("/api/trips/recommend", response_model=list[RecommendationResponse])
 def recommend_trips(
     preferences: TripPlanRequest,
+    lang: Language = "ru",
     db: Session = Depends(get_db),
 ):
     """Rank active tours using transparent weighted preference matching."""
@@ -203,7 +227,7 @@ def recommend_trips(
     if not has_preferences:
         raise HTTPException(
             status_code=422,
-            detail="Provide at least one planning preference",
+            detail=text(lang, "Укажите хотя бы одно пожелание", "Provide at least one planning preference", "Кеминде бир каалооңузду көрсөтүңүз"),
         )
 
     # Agreed weights: budget 40%, interests 30%, duration 20%, departure 10%.
@@ -237,7 +261,7 @@ def recommend_trips(
 
         if preferences.budget_kgs is not None:
             weighted_score += weights["budget"]
-            reasons.append("Стоимость укладывается в указанный бюджет")
+            reasons.append(text(lang, "Стоимость укладывается в указанный бюджет", "Within your budget", "Баасы бюджетиңизге туура келет"))
 
         if normalized_interests:
             tour_interests = interest_keys((tour.interests or "").split(","))
@@ -245,9 +269,9 @@ def recommend_trips(
             interest_score = len(matched) / len(normalized_interests)
             weighted_score += weights["interests"] * interest_score
             if matched:
-                reasons.append("Совпали интересы: " + ", ".join(sorted(matched)))
+                reasons.append(text(lang, "Совпали интересы: ", "Matching interests: ", "Дал келген кызыгуулар: ") + ", ".join(label(v, lang) if lang != "ru" else v for v in sorted(matched)))
             else:
-                reasons.append("У тура нет совпадений по выбранным интересам")
+                reasons.append(text(lang, "У тура нет совпадений по выбранным интересам", "No matching interests", "Тандалган кызыгуулар дал келген жок"))
 
         if preferences.duration_days is not None:
             difference = abs(tour.duration_days - preferences.duration_days)
@@ -257,27 +281,29 @@ def recommend_trips(
             )
             weighted_score += weights["duration"] * duration_score
             if difference == 0:
-                reasons.append("Продолжительность совпадает с желаемой")
+                reasons.append(text(lang, "Продолжительность совпадает с желаемой", "The duration matches your plans", "Сапардын узактыгы каалооңузга туура келет"))
             else:
                 reasons.append(
-                    f"Продолжительность тура: {tour.duration_days} дн. "
-                    f"(вы указали {preferences.duration_days} дн.)"
+                    text(lang, f"Продолжительность тура: {tour.duration_days} дн. (вы указали {preferences.duration_days} дн.)",
+                         f"Tour length in days: {tour.duration_days} (requested: {preferences.duration_days})",
+                         f"Сапар {tour.duration_days} күнгө созулат (сиз {preferences.duration_days} күн тандадыңыз)")
                 )
 
         if preferences.departure_location is not None:
             matches_departure = (
                 (tour.departure_location or "").strip().casefold()
-                == preferences.departure_location.strip().casefold()
+                == departure(preferences.departure_location).casefold()
             )
             if matches_departure:
                 weighted_score += weights["departure"]
-                reasons.append("Совпадает место отправления")
+                reasons.append(text(lang, "Совпадает место отправления", "The departure city matches", "Жөнөө шаары дал келет"))
             else:
                 reasons.append(
-                    f"Место отправления: {tour.departure_location or 'не указано'}"
+                    text(lang, "Место отправления: ", "Departure: ", "Жөнөө шаары: ")
+                    + (field(tour, "departure_location", lang) or text(lang, "не указано", "unspecified", "белгисиз"))
                 )
 
-        base_response = TourResponse.model_validate(tour).model_dump()
+        base_response = tour_view(tour, lang).model_dump()
         base_response["match_score"] = round(weighted_score / total_weight * 100)
         base_response["reasons"] = reasons
         recommendations.append(base_response)
@@ -291,6 +317,7 @@ def recommend_trips(
 @app.post("/api/plan-trip", response_model=PlanTripResponse)
 def plan_trip(
     request: PlanTripRequest,
+    lang: Language = "ru",
     db: Session = Depends(get_db),
 ):
     """Find active tour options matching the supplied trip constraints."""
@@ -301,7 +328,7 @@ def plan_trip(
             Tour.is_active.is_(True),
             Tour.price_kgs <= request.budget_kgs,
             Tour.duration_days <= request.duration_days,
-            Tour.departure_location.ilike(request.departure_location),
+            Tour.departure_location.ilike(departure(request.departure_location)),
         )
     )
     tours = query.order_by(Tour.price_kgs, Tour.id).all()
@@ -317,16 +344,18 @@ def plan_trip(
         ):
             continue
 
-        destination = tour.destination
+        view = tour_view(tour, lang)
+        destination = destination_view(tour.destination, lang) if tour.destination else None
         options.append(
             PlanTripOption(
                 tour_id=tour.id,
-                title=tour.title,
-                description=tour.description,
+                title=view.title,
+                description=view.description,
                 price_kgs=tour.price_kgs,
                 duration_days=tour.duration_days,
-                departure_location=tour.departure_location,
-                interests=tour_interests,
+                departure_location=view.departure_location,
+                interests=[label(v, lang) for v in tour_interests],
+                interest_ids=view.interest_ids,
                 company_name=tour.company.name if tour.company else None,
                 destination_id=destination.id if destination else None,
                 destination_name=destination.name if destination else None,
@@ -336,18 +365,18 @@ def plan_trip(
                 ),
                 estimated_total_kgs=None,
                 price_note=(
-                    "В базе указана цена тура, но не указано, является ли она "
-                    "ценой за одного человека. Итог для группы не рассчитан."
+                    text(lang, "В базе указана цена тура, но не указано, является ли она "
+                    "ценой за одного человека. Итог для группы не рассчитан.", "The catalog does not specify whether the price is per person. No group total was calculated.", "Баанын бир адамга көрсөтүлгөнү белгисиз. Топ үчүн жалпы баа эсептелген жок.")
                 ),
             )
         )
 
     if options:
-        message = "Найдены варианты, соответствующие заданным параметрам."
+        message = text(lang, "Найдены варианты, соответствующие заданным параметрам.", "We found options matching your preferences.", "Талаптарыңызга ылайык варианттар табылды.")
     else:
         message = (
-            "Подходящие варианты не найдены. Попробуйте изменить бюджет, "
-            "длительность, место отправления или интересы."
+            text(lang, "Подходящие варианты не найдены. Попробуйте изменить бюджет, "
+            "длительность, место отправления или интересы.", "No matches. Try changing the budget, duration, departure city or interests.", "Ылайыктуу вариант табылган жок. Бюджетти, мөөнөттү, жөнөө шаарын же кызыгууларды өзгөртүп көрүңүз.")
         )
 
     return PlanTripResponse(
@@ -356,14 +385,14 @@ def plan_trip(
         people_count=request.people_count,
         travel_date=request.travel_date,
         availability_note=(
-            "Даты отправления и наличие мест не хранятся в базе и не подтверждены."
+            text(lang, "Даты отправления и наличие мест не хранятся в базе и не подтверждены.", "Departure dates and availability are not recorded or confirmed.", "Жөнөө күндөрү жана бош орундар базада сакталбайт жана ырасталган эмес.")
         ),
         options=options,
     )
 
 
 @app.get("/api/tours/{tour_id}", response_model=TourResponse)
-def get_tour(tour_id: int, db: Session = Depends(get_db)):
+def get_tour(tour_id: int, lang: Language = "ru", db: Session = Depends(get_db)):
     """Return a tour by ID, including inactive records, or HTTP 404."""
     tour = (
         db.query(Tour)
@@ -372,18 +401,18 @@ def get_tour(tour_id: int, db: Session = Depends(get_db)):
         .first()
     )
     if tour is None:
-        raise HTTPException(status_code=404, detail="Tour not found")
-    return tour
+        raise HTTPException(status_code=404, detail=text(lang, "Тур не найден", "Tour not found", "Тур табылган жок"))
+    return tour_view(tour, lang)
 
 
 @app.get("/api/destinations", response_model=list[DestinationResponse])
-def get_destinations(db: Session = Depends(get_db)):
+def get_destinations(lang: Language = "ru", db: Session = Depends(get_db)):
     """Return all destinations stored in the database."""
-    return db.query(Destination).order_by(Destination.id).all()
+    return [destination_view(d, lang) for d in db.query(Destination).order_by(Destination.id)]
 
 
 @app.get("/api/destinations/{destination_id}", response_model=DestinationResponse)
-def get_destination(destination_id: int, db: Session = Depends(get_db)):
+def get_destination(destination_id: int, lang: Language = "ru", db: Session = Depends(get_db)):
     """Return one destination by ID."""
     destination = (
         db.query(Destination)
@@ -391,12 +420,12 @@ def get_destination(destination_id: int, db: Session = Depends(get_db)):
         .first()
     )
     if destination is None:
-        raise HTTPException(status_code=404, detail="Destination not found")
-    return destination
+        raise HTTPException(status_code=404, detail=text(lang, "Направление не найдено", "Destination not found", "Багыт табылган жок"))
+    return destination_view(destination, lang)
 
 
 @app.get("/api/destinations/{destination_id}/tours", response_model=list[TourResponse])
-def get_destination_tours(destination_id: int, db: Session = Depends(get_db)):
+def get_destination_tours(destination_id: int, lang: Language = "ru", db: Session = Depends(get_db)):
     """Return active tours for an existing destination."""
     destination_exists = (
         db.query(Destination.id)
@@ -404,9 +433,9 @@ def get_destination_tours(destination_id: int, db: Session = Depends(get_db)):
         .first()
     )
     if destination_exists is None:
-        raise HTTPException(status_code=404, detail="Destination not found")
+        raise HTTPException(status_code=404, detail=text(lang, "Направление не найдено", "Destination not found", "Багыт табылган жок"))
 
-    return (
+    return tour_list(
         db.query(Tour)
         .options(joinedload(Tour.company), joinedload(Tour.destination))
         .filter(
@@ -414,12 +443,12 @@ def get_destination_tours(destination_id: int, db: Session = Depends(get_db)):
             Tour.is_active.is_(True),
         )
         .order_by(Tour.id)
-        .all()
+        .all(), lang
     )
 
 
 @app.get("/api/companies", response_model=list[CompanyResponse])
-def get_companies(db: Session = Depends(get_db)):
+def get_companies(lang: Language = "ru", db: Session = Depends(get_db)):
     """Return all companies and their active tour listings."""
     companies = (
         db.query(Company)
@@ -427,13 +456,11 @@ def get_companies(db: Session = Depends(get_db)):
         .order_by(Company.id)
         .all()
     )
-    for company in companies:
-        company.tours = [tour for tour in company.tours if tour.is_active]
-    return companies
+    return [company_view(company, lang) for company in companies]
 
 
 @app.get("/api/companies/{company_id}/tours", response_model=list[TourResponse])
-def get_company_tours(company_id: int, db: Session = Depends(get_db)):
+def get_company_tours(company_id: int, lang: Language = "ru", db: Session = Depends(get_db)):
     """Return active tours for an existing company."""
     company_exists = (
         db.query(Company.id)
@@ -441,9 +468,9 @@ def get_company_tours(company_id: int, db: Session = Depends(get_db)):
         .first()
     )
     if company_exists is None:
-        raise HTTPException(status_code=404, detail="Company not found")
+        raise HTTPException(status_code=404, detail=text(lang, "Компания не найдена", "Company not found", "Компания табылган жок"))
 
-    return (
+    return tour_list(
         db.query(Tour)
         .options(joinedload(Tour.company), joinedload(Tour.destination))
         .filter(
@@ -451,12 +478,12 @@ def get_company_tours(company_id: int, db: Session = Depends(get_db)):
             Tour.is_active.is_(True),
         )
         .order_by(Tour.id)
-        .all()
+        .all(), lang
     )
 
 
 @app.get("/api/companies/{company_id}", response_model=CompanyResponse)
-def get_company(company_id: int, db: Session = Depends(get_db)):
+def get_company(company_id: int, lang: Language = "ru", db: Session = Depends(get_db)):
     """Return company contact details and its active tour listings."""
     company = (
         db.query(Company)
@@ -467,11 +494,9 @@ def get_company(company_id: int, db: Session = Depends(get_db)):
         .first()
     )
     if company is None:
-        raise HTTPException(status_code=404, detail="Company not found")
+        raise HTTPException(status_code=404, detail=text(lang, "Компания не найдена", "Company not found", "Компания табылган жок"))
 
-    # Keep inactive offers out of the public company page.
-    company.tours = [tour for tour in company.tours if tour.is_active]
-    return company
+    return company_view(company, lang)
 
 
 @app.post(
@@ -481,6 +506,7 @@ def get_company(company_id: int, db: Session = Depends(get_db)):
 )
 def create_application(
     application_data: ApplicationCreate,
+    lang: Language = "ru",
     db: Session = Depends(get_db),
 ):
     """Save a request for an existing active tour."""
@@ -493,7 +519,7 @@ def create_application(
         .first()
     )
     if tour is None:
-        raise HTTPException(status_code=404, detail="Active tour not found")
+        raise HTTPException(status_code=404, detail=text(lang, "Активный тур не найден", "Active tour not found", "Активдүү тур табылган жок"))
 
     application = Application(
         tour_id=application_data.tour_id,
@@ -512,7 +538,7 @@ def create_application(
         db.rollback()
         raise HTTPException(
             status_code=500,
-            detail="Could not save application",
+            detail=text(lang, "Не удалось сохранить заявку", "Could not save application", "Өтүнмө сакталган жок"),
         ) from exc
     return application
 

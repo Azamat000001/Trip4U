@@ -1,4 +1,11 @@
 // Параметры поездки: сохраняются между страницами текущей вкладки (sessionStorage)
+import { interestIds, cityId } from '../i18n/catalog';
+
+function normalize(prefs) {
+  const merged = { ...DEFAULT_PREFS, ...prefs };
+  return { ...merged, interests: interestIds(merged.interests || []), departure_location: cityId(merged.departure_location) };
+}
+
 const KEY = 'trip4u-prefs';
 
 export const DEFAULT_PREFS = {
@@ -13,7 +20,7 @@ export const DEFAULT_PREFS = {
 
 export function loadPrefs() {
   try {
-    return { ...DEFAULT_PREFS, ...(JSON.parse(sessionStorage.getItem(KEY)) || {}) };
+    return normalize(JSON.parse(sessionStorage.getItem(KEY)));
   } catch {
     return { ...DEFAULT_PREFS };
   }
@@ -21,7 +28,7 @@ export function loadPrefs() {
 
 export function savePrefs(prefs) {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_PREFS, ...prefs }));
+    sessionStorage.setItem(KEY, JSON.stringify(normalize(prefs)));
   } catch {
     // Без sessionStorage поездка просто не запоминается между страницами.
   }

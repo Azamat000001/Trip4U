@@ -1,6 +1,7 @@
 // Тексты интерфейса. Данные туров из базы (названия, описания, причины подбора) остаются как есть.
 export const translations = {
   en: {
+    pace_intense: 'Intense',
     nav_explore: 'Explore Tours',
     nav_destinations: 'Destinations',
     nav_planner: 'Build Your Own Trip',
@@ -247,6 +248,7 @@ export const translations = {
   },
 
   ru: {
+    pace_intense: 'Интенсивный',
     nav_explore: 'Туры',
     nav_destinations: 'Направления',
     nav_planner: 'Свой маршрут',
@@ -684,6 +686,7 @@ export const translations = {
     pace_relaxed: 'Тынч',
     pace_balanced: 'Орточо',
     pace_active: 'Активдүү',
+    pace_intense: 'Интенсивдүү',
     pl_submit: 'Тандоону көрүү →',
     pl_change_note: 'Тандоодон кийин каалаган параметрди өзгөртсөңүз болот.',
     pl_snapshot_eyebrow: 'СИЗДИН СУРАМЫҢЫЗ',

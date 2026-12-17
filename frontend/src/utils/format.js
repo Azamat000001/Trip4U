@@ -8,7 +8,7 @@ export function parseInterests(value) {
 }
 
 export function formatNumber(value, lang) {
-  return Number(value).toLocaleString(lang === 'en' ? 'en-US' : 'ru-RU');
+  return Number(value).toLocaleString(lang === 'ky' ? ['ky-KG', 'ru-RU'] : lang === 'ru' ? 'ru-RU' : 'en-US');
 }
 
 export function formatPrice(price, lang, t) {
@@ -22,7 +22,7 @@ export function formatDuration(days, t) {
 export function formatDate(iso, lang) {
   if (!iso) return null;
   const date = new Date(`${iso}T00:00:00`);
-  return date.toLocaleDateString(lang === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString(lang === 'ky' ? ['ky-KG', 'ru-RU'] : lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function matchLabel(score, index, t) {

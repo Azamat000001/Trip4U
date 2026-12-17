@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { getRecommendations } from '../services/tourApi';
 import RecommendationCard from '../components/RecommendationCard';
 import { useCompare } from '../context/CompareContext';
+import { interestIds, interestName, cityName } from '../i18n/catalog';
 import { useLanguage } from '../context/LanguageContext';
 import { loadPrefs } from '../utils/prefs';
 import { formatDate, formatNumber, matchLabel, parseInterests } from '../utils/format';
@@ -21,20 +22,25 @@ function RecommendationsPage() {
   const [sort, setSort] = useState('best');
 
   useEffect(() => {
+    let active = true;
+    setItems([]);
+    setLoading(true);
+    setError('');
     getRecommendations({
       budget_kgs: prefs.budget_per_person_kgs || null,
       duration_days: prefs.duration_days || null,
       departure_location: prefs.departure_location,
       interests: prefs.interests || [],
-    })
-      .then((data) => setItems(data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [prefs]);
+    }, lang)
+      .then((data) => { if (active) setItems(data); })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [prefs, lang]);
 
   const allInterests = useMemo(() => {
     const set = new Set();
-    items.forEach((tour) => parseInterests(tour.interests).forEach((item) => set.add(item)));
+    items.forEach((tour) => (tour.interest_ids ?? interestIds(parseInterests(tour.interests))).forEach((item) => set.add(item)));
     return [...set].sort();
   }, [items]);
 
@@ -49,7 +55,7 @@ function RecommendationsPage() {
       if (durationFilter === '2-3' && (tour.duration_days < 2 || tour.duration_days > 3)) return false;
       if (durationFilter === '4+' && tour.duration_days < 4) return false;
       if (interestFilter.length) {
-        const tags = parseInterests(tour.interests);
+        const tags = tour.interest_ids ?? interestIds(parseInterests(tour.interests));
         if (!interestFilter.some((item) => tags.includes(item))) return false;
       }
       if (agencyFilter.length && !agencyFilter.includes(tour.company_name)) return false;
@@ -84,11 +90,11 @@ function RecommendationsPage() {
         <p className="lead">{t('rec_lead')}</p>
 
         <div className="chips">
-          <span className="chip">{t('chip_departure', { city: prefs.departure_location })}</span>
+          <span className="chip">{t('chip_departure', { city: cityName(prefs.departure_location, lang) })}</span>
           {prefs.travel_date && <span className="chip">{formatDate(prefs.travel_date, lang)}</span>}
           <span className="chip">{t(travelers === 1 ? 'travelers_one' : 'travelers_many', { n: travelers })}</span>
           {prefs.budget_per_person_kgs && <span className="chip">{t('chip_budget', { n: formatNumber(prefs.budget_per_person_kgs, lang) })}</span>}
-          {prefs.interests?.length > 0 && <span className="chip">{prefs.interests.join(', ')}</span>}
+          {prefs.interests?.length > 0 && <span className="chip">{prefs.interests.map((id) => interestName(id, lang)).join(', ')}</span>}
           <span className="chip">{t('chip_pace', { pace: paceLabel })}</span>
           <Link className="chip chip-dark" to="/planner">{t('edit_trip')}</Link>
         </div>
@@ -121,7 +127,7 @@ function RecommendationsPage() {
             {allInterests.map((interest) => (
               <label key={interest} className="check">
                 <input type="checkbox" checked={interestFilter.includes(interest)} onChange={() => toggle(interestFilter, setInterestFilter, interest)} />
-                {interest}
+                {interestName(interest, lang)}
               </label>
             ))}
           </fieldset>

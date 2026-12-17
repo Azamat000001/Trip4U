@@ -10,7 +10,7 @@ import { parseInterests } from '../utils/format';
 import { DEFAULT_PREFS, savePrefs } from '../utils/prefs';
 
 function HomePage() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const navigate = useNavigate();
   const [tours, setTours] = useState([]);
   const [loadError, setLoadError] = useState('');
@@ -22,10 +22,14 @@ function HomePage() {
   });
 
   useEffect(() => {
-    getTours()
-      .then(setTours)
-      .catch((error) => setLoadError(error.message));
-  }, []);
+    let active = true;
+    setLoadError('');
+    setTours([]);
+    getTours(lang)
+      .then((rows) => { if (active) setTours(rows); })
+      .catch((err) => { if (active) setLoadError(err.message); });
+    return () => { active = false; };
+  }, [lang]);
 
   function handleSearch(event) {
     event.preventDefault();
@@ -41,9 +45,9 @@ function HomePage() {
   }
 
   const regions = [
-    { name: 'Issyk-Kul', sub: t('region_issyk'), img: images.destIssykKul },
-    { name: 'Song-Kul', sub: t('region_song'), img: images.destSongKul },
-    { name: 'Karakol', sub: t('region_karakol'), img: images.destKarakol },
+    { name: { en: 'Issyk-Kul', ru: 'Иссык-Куль', ky: 'Ысык-Көл' }[lang], sub: t('region_issyk'), img: images.destIssykKul },
+    { name: { en: 'Song-Kul', ru: 'Сон-Куль', ky: 'Соң-Көл' }[lang], sub: t('region_song'), img: images.destSongKul },
+    { name: lang === 'en' ? 'Karakol' : 'Каракол', sub: t('region_karakol'), img: images.destKarakol },
   ];
 
   const steps = [

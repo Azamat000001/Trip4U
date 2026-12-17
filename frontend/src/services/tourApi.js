@@ -1,8 +1,10 @@
 import { API_BASE_URL } from '../config';
 
 export class ApiError extends Error {
-  constructor(status, data) {
-    super(getErrorMessage(data) || `Ошибка сервера (HTTP ${status})`);
+  constructor(status, data, lang = 'ru') {
+    const invalid = { ru: 'Проверьте введённые данные.', en: 'Check the information you entered.', ky: 'Киргизилген маалыматты текшериңиз.' };
+    const server = { ru: 'Ошибка сервера', en: 'Server error', ky: 'Сервер катасы' };
+    super(Array.isArray(data?.detail) ? invalid[lang] : getErrorMessage(data) || `${server[lang]} (HTTP ${status})`);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
@@ -13,18 +15,18 @@ export class ApiError extends Error {
 function getErrorMessage(data) {
   if (!data || !data.detail) return null;
   if (typeof data.detail === 'string') return data.detail;
-  if (Array.isArray(data.detail)) return data.detail.map((item) => item.msg).join('; ');
   return null;
 }
 
 export class NetworkError extends Error {
-  constructor() {
-    super('network');
+  constructor(lang = 'ru') {
+    super({ ru: 'Нет связи с сервером.', en: 'Cannot reach the server.', ky: 'Серверге туташуу мүмкүн болгон жок.' }[lang]);
     this.name = 'NetworkError';
   }
 }
 
 async function request(path, options = {}) {
+  const lang = new URLSearchParams(path.split('?')[1]).get('lang') || options.body?.lang || 'ru';
   const hasBody = options.body !== undefined;
   const headers = {
     Accept: 'application/json',
@@ -41,34 +43,34 @@ async function request(path, options = {}) {
     });
   } catch {
     // Браузер не получил ответ: сервер выключен, адрес неверный или CORS блокирует запрос
-    throw new NetworkError();
+    throw new NetworkError(lang);
   }
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new ApiError(response.status, data);
+    throw new ApiError(response.status, data, lang);
   }
   return data;
 }
 
-export function getTours() {
-  return request('/api/tours');
+export function getTours(lang = 'ru') {
+  return request(`/api/tours?lang=${lang}`);
 }
 
-export function getTour(id) {
-  return request(`/api/tours/${id}`);
+export function getTour(id, lang = 'ru') {
+  return request(`/api/tours/${id}?lang=${lang}`);
 }
 
-export function getDestinations() {
-  return request('/api/destinations');
+export function getDestinations(lang = 'ru') {
+  return request(`/api/destinations?lang=${lang}`);
 }
 
-export function getRecommendations(preferences) {
-  return request('/api/trips/recommend', { method: 'POST', body: preferences });
+export function getRecommendations(preferences, lang = 'ru') {
+  return request(`/api/trips/recommend?lang=${lang}`, { method: 'POST', body: preferences });
 }
 
-export function createApplication(application, token) {
-  return request('/api/applications', { method: 'POST', body: application, token });
+export function createApplication(application, token, lang = 'ru') {
+  return request(`/api/applications?lang=${lang}`, { method: 'POST', body: application, token });
 }
 
 export function register(data) {
@@ -91,8 +93,8 @@ export { API_BASE_URL };
 
 // Бэкенд отвечает на каждое сообщение отдельно (без истории), поэтому отправляем только текст.
 // Ответ: { reply, recommended_tours: [...], source: "gemini" | "fallback" }.
-export function chatWithAssistant(message) {
-  return request('/api/chat', { method: 'POST', body: { message } });
+export function chatWithAssistant(message, lang = 'ru') {
+  return request('/api/chat', { method: 'POST', body: { message, lang } });
 }
 
 export function getAiStatus() {

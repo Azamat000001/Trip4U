@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { translations } from '../i18n/translations';
 
 const STORAGE_KEY = 'trip4u-lang';
@@ -7,7 +7,7 @@ const LanguageContext = createContext(null);
 function loadLang() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved === 'ru' || saved === 'en' || saved === 'ky' ? saved : 'en';
+    return ['ru', 'en', 'ky'].includes(saved) ? saved : 'en';
   } catch {
     return 'en';
   }
@@ -15,6 +15,8 @@ function loadLang() {
 
 export function LanguageProvider({ children }) {
   const [lang, setLangState] = useState(loadLang);
+
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
   const setLang = (next) => {
     setLangState(next);

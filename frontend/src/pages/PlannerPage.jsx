@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getTours } from '../services/tourApi';
 import { parseRequest } from '../utils/aiParser';
+import { interestIds, interestName, cityName, cityId } from '../i18n/catalog';
 import { useLanguage } from '../context/LanguageContext';
 import { images } from '../utils/images';
 import { formatDate, formatDuration, formatNumber, parseInterests } from '../utils/format';
@@ -30,22 +31,26 @@ function PlannerPage() {
   });
 
   useEffect(() => {
-    getTours()
-      .then(setTours)
-      .catch((err) => setLoadError(err.message));
-  }, []);
+    let active = true;
+    setLoadError('');
+    setTours([]);
+    getTours(lang)
+      .then((rows) => { if (active) setTours(rows); })
+      .catch((err) => { if (active) setLoadError(err.message); });
+    return () => { active = false; };
+  }, [lang]);
 
   // Если туры не загрузились, показываем типовые интересы, чтобы блок не был пустым
   const allInterests = useMemo(() => {
     const set = new Set();
-    tours.forEach((tour) => parseInterests(tour.interests).forEach((item) => set.add(item)));
-    if (set.size === 0) return ['Горы', 'Озера', 'Походы', 'Каньоны', 'Панорама'];
+    tours.forEach((tour) => (tour.interest_ids ?? interestIds(parseInterests(tour.interests))).forEach((item) => set.add(item)));
+    if (set.size === 0) return ['mountains', 'lakes', 'hiking', 'canyons', 'panoramas'];
     return [...set].sort();
   }, [tours]);
 
   const departures = useMemo(() => {
     const set = new Set([form.departure_location]);
-    tours.forEach((tour) => tour.departure_location && set.add(tour.departure_location));
+    tours.forEach((tour) => tour.departure_location && set.add(cityId(tour.departure_location)));
     return [...set];
   }, [tours, form.departure_location]);
 
@@ -64,7 +69,7 @@ function PlannerPage() {
           people_count: people,
           budget: result.budget_per_person_kgs ? String(Math.round(result.budget_per_person_kgs * people)) : prev.budget,
           duration_days: result.duration_days || prev.duration_days,
-          interests: result.interests.length ? result.interests : prev.interests,
+          interests: result.interests.length ? interestIds(result.interests) : prev.interests,
           pace: result.pace || prev.pace,
         };
       });
@@ -160,8 +165,8 @@ function PlannerPage() {
                       aiResult.budget_per_person_kgs && `${formatNumber(aiResult.budget_per_person_kgs, lang)} ${t('currency')} ${t('per_person')}`,
                       aiResult.duration_days && formatDuration(aiResult.duration_days, t),
                       aiResult.people_count && `${aiResult.people_count} ${t('pl_travelers')}`,
-                      aiResult.departure_location,
-                      aiResult.interests.length > 0 && aiResult.interests.join(', '),
+                      cityName(aiResult.departure_location, lang),
+                      aiResult.interests.length > 0 && aiResult.interests.map((id) => interestName(id, lang)).join(', '),
                     ].filter(Boolean).join(' · ')}
                   </p>
                 )}
@@ -187,7 +192,7 @@ function PlannerPage() {
                 {t('pl_departure_city')}
                 <select value={form.departure_location} onChange={(e) => update('departure_location', e.target.value)}>
                   {departures.map((city) => (
-                    <option key={city} value={city}>{city === 'Бишкек' ? t('departure_bishkek') : city}</option>
+                    <option key={city} value={city}>{city === 'Бишкек' ? t('departure_bishkek') : cityName(city, lang)}</option>
                   ))}
                 </select>
               </label>
@@ -219,7 +224,7 @@ function PlannerPage() {
                 const on = form.interests.includes(interest);
                 return (
                   <button type="button" key={interest} className={`chip ${on ? 'chip-on' : ''}`} onClick={() => toggleInterest(interest)}>
-                    {on ? '✓ ' : ''}{interest}
+                    {on ? '✓ ' : ''}{interestName(interest, lang)}
                   </button>
                 );
               })}
@@ -252,11 +257,11 @@ function PlannerPage() {
             <p className="eyebrow">{t('pl_snapshot_eyebrow')}</p>
             <h2>{t('pl_snapshot_title')}</h2>
             <dl>
-              <div><dt>{t('pl_leaving')}</dt><dd>{form.departure_location}</dd></div>
+              <div><dt>{t('pl_leaving')}</dt><dd>{cityName(form.departure_location, lang)}</dd></div>
               <div><dt>{t('dates')}</dt><dd>{formatDate(form.travel_date, lang) || t('flexible')}</dd></div>
               <div><dt>{t('pl_group')}</dt><dd>{t(people === 1 ? 'pl_traveler_one' : 'pl_traveler_many', { n: people })}</dd></div>
               <div><dt>{t('pl_budget')}</dt><dd>{form.budget ? `${formatNumber(form.budget, lang)} ${t('currency')}` : t('pl_not_set')}</dd></div>
-              <div><dt>{t('pl_interests')}</dt><dd>{form.interests.join(', ') || t('pl_any')}</dd></div>
+              <div><dt>{t('pl_interests')}</dt><dd>{form.interests.map((id) => interestName(id, lang)).join(', ') || t('pl_any')}</dd></div>
               <div><dt>{t('pl_pace')}</dt><dd>{paceLabel(form.pace)}</dd></div>
             </dl>
           </div>

@@ -5,10 +5,16 @@ Records are matched by exact company/destination name and tour title.
 Ambiguous existing matches cause the transaction to roll back.
 """
 
+import os
+from pathlib import Path
+from uuid import uuid4
+
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
+from catalog_text import destination_text, tour_text
 from interests import normalize_csv
-from database import Base, SessionLocal, engine
+from database import Base, engine
 from models import Company, Destination, Tour
 
 
@@ -167,7 +173,7 @@ def seed_catalog(db: Session) -> dict:
     for name in DESTINATION_NAMES:
         destination = db.query(Destination).filter(Destination.name == name).one_or_none()
         if destination is None:
-            destination = Destination(name=name)
+            destination = Destination(name=name, **destination_text(name))
             db.add(destination)
             counts["destinations"] += 1
         destinations[name] = destination
@@ -181,6 +187,7 @@ def seed_catalog(db: Session) -> dict:
             continue
 
         db.add(Tour(
+            **tour_text(item),
             title=item["title"],
             description=item["description"],
             price_kgs=item["price_kgs"],
@@ -197,12 +204,25 @@ def seed_catalog(db: Session) -> dict:
     return counts
 
 
+def prepare_catalog(bind):
+    """Upgrade an existing Render DB before any ORM reads, then seed missing rows."""
+    if os.getenv("RENDER") == "true" and inspect(bind).has_table("tours"):
+        from migrate_languages import migrate
+
+        path = Path(bind.url.database)
+        directory = Path(os.getenv("BACKUP_DIR") or path.parent / ".backups")
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        migrate(path, directory / f"before-languages-{uuid4().hex}.db")
+
+    Base.metadata.create_all(bind=bind)
+    with Session(bind, autoflush=False) as db, db.begin():
+        # Serialize the read-then-insert steps across concurrent starts.
+        db.execute(text("BEGIN IMMEDIATE"))
+        return seed_catalog(db)
+
+
 def main():
-    # Create missing tables for a new database; existing tables are unchanged.
-    Base.metadata.create_all(bind=engine)
-    with SessionLocal() as db:
-        with db.begin():
-            counts = seed_catalog(db)
+    counts = prepare_catalog(engine)
 
     print(f"Added companies: {counts['companies']}")
     print(f"Added destinations: {counts['destinations']}")

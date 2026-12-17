@@ -4,7 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 
 function ApplicationForm({ tourId, defaults }) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const { token } = useAuth();
   const [form, setForm] = useState({
     full_name: '',
@@ -38,6 +38,7 @@ function ApplicationForm({ tourId, defaults }) {
           message: form.message || null,
         },
         token,
+        lang,
       );
       setResult(application);
       setStatus('success');

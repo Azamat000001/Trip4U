@@ -23,7 +23,7 @@ export const images = {
 // В базе нет фото туров, поэтому подбираем картинку по направлению
 export function cardImage(tour) {
   const text = `${tour.destination_name || ''} ${tour.title || ''}`;
-  if (/Энильчек|Сон-Куль|Song/i.test(text)) return tourYurt;
-  if (/Каракол|Горнолыж|Ала-Тоо|Ала-Арча|Кашка|Чункурчак/i.test(text)) return tourHike;
+  if (/Enilchek|Эңилчек|Энильчек|Сон-Куль|Song/i.test(text)) return tourYurt;
+  if (/Karakol|Ala-Too|Kashka|Chunkurchak|Чуңкурчак|Каракол|Горнолыж|Ала-Тоо|Ала-Арча|Кашка|Чункурчак/i.test(text)) return tourHike;
   return tourLake;
 }

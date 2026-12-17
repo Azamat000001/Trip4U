@@ -40,6 +40,16 @@ class Destination(Base):
     region = Column(String(100))
     description = Column(Text)
 
+    name_ru = Column(Text)
+    name_en = Column(Text)
+    name_ky = Column(Text)
+    description_ru = Column(Text)
+    description_en = Column(Text)
+    description_ky = Column(Text)
+    region_ru = Column(Text)
+    region_en = Column(Text)
+    region_ky = Column(Text)
+
     tours = relationship("Tour", back_populates="destination")
 
 
@@ -55,6 +65,16 @@ class Tour(Base):
     departure_location = Column(String(150))
     interests = Column(String(255))
     is_active = Column(Boolean, default=True)
+
+    title_ru = Column(Text)
+    title_en = Column(Text)
+    title_ky = Column(Text)
+    description_ru = Column(Text)
+    description_en = Column(Text)
+    description_ky = Column(Text)
+    departure_location_ru = Column(Text)
+    departure_location_en = Column(Text)
+    departure_location_ky = Column(Text)
 
     company_id = Column(Integer, ForeignKey("companies.id"))
     destination_id = Column(Integer, ForeignKey("destinations.id"))
