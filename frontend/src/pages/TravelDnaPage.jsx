@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { savePrefs, loadPrefs } from '../utils/prefs';
 import { useLanguage } from '../context/LanguageContext';
 import { dnaContent } from '../i18n/content';
+import { dnaPhotos } from '../utils/dnaPhotos';
 
 const interestsByInspiration = {
   Mountains: ['Горы', 'Походы'],
@@ -74,7 +75,11 @@ function TravelDnaPage() {
               <h2>{personality.name}</h2>
               <p>{personality.text}</p>
             </div>
-            <div className="dna-result-img" aria-hidden="true" />
+            <img
+              className="dna-result-img"
+              src={dnaPhotos[0][questions[0].options.findIndex((o) => o.value === answers[0].value)]}
+              alt=""
+            />
           </div>
 
           <h2 className="dna-awaits">{t('dna_awaits')}</h2>
@@ -110,7 +115,7 @@ function TravelDnaPage() {
                 className={`dna-option ${isSelected ? 'dna-option-selected' : ''}`}
                 onClick={() => choose(option)}
               >
-                <span className="dna-option-img" aria-hidden="true" />
+                <img className="dna-option-img" src={dnaPhotos[step][index]} alt="" />
                 <span className="dna-option-title">{option.label}</span>
                 <span className="dna-option-text">{option.text}</span>
               </button>

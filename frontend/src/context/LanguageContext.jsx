@@ -7,7 +7,7 @@ const LanguageContext = createContext(null);
 function loadLang() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved === 'ru' || saved === 'en' ? saved : 'en';
+    return saved === 'ru' || saved === 'en' || saved === 'ky' ? saved : 'en';
   } catch {
     return 'en';
   }

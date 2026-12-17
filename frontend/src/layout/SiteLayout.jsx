@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import AuthModal from '../components/AuthModal';
 import AssistantWidget from '../components/AssistantWidget';
 
+const LANG_LABELS = { en: 'EN', ru: 'RU', ky: 'KG' };
+
 // Вход включается, когда бэкенд поддерживает /api/auth/* (VITE_AUTH_ENABLED=true)
 const AUTH_ENABLED = import.meta.env.VITE_AUTH_ENABLED === 'true';
 
@@ -34,7 +36,7 @@ function SiteLayout() {
 
         <div className="header-actions">
           <div className="lang-switch" role="group" aria-label="Language">
-            {['en', 'ru'].map((code) => (
+            {['en', 'ru', 'ky'].map((code) => (
               <button
                 key={code}
                 type="button"
@@ -42,7 +44,7 @@ function SiteLayout() {
                 onClick={() => setLang(code)}
                 aria-pressed={lang === code}
               >
-                {code.toUpperCase()}
+                {LANG_LABELS[code]}
               </button>
             ))}
           </div>

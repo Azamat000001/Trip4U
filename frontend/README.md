@@ -1,43 +1,16 @@
-# Trip4U — умный подбор туров по Кыргызстану
+# React + Vite
 
-Сервис подбирает туры под бюджет, дни, состав группы, город выезда и интересы.
-Турист может описать поездку своими словами, а ИИ превращает текст в параметры подбора.
+This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
-## Что реализовано
-- **ИИ-разбор запроса** (`backend/ai_planner.py`). Текст на русском или английском превращается в поля:
-  бюджет на человека, дни, число людей, город выезда, интересы, темп.
-  - движок `llm` — Claude (нужен `ANTHROPIC_API_KEY`);
-  - движок `rules` — офлайн-разбор по ключевым словам; работает без ключа и используется как запасной, если LLM недоступна.
-- **Прозрачное ранжирование** (`backend/ranking.py`): бюджет 40%, интересы 30%, продолжительность 20%, место выезда 10%.
-  Бюджет — жёсткий потолок. Каждая рекомендация объясняет, почему тур подходит.
-- **Замер качества** (`backend/evaluation/`), см. ниже.
-- Чат-ассистент по каталогу туров (Claude), регистрация и вход, сравнение туров, заявки.
+Currently, two official plugins are available:
 
-## Запуск
-Бэкенд (из папки `backend`):
-```
-pip install -r requirements.txt   # или fastapi uvicorn sqlalchemy pydantic httpx
-python -m uvicorn main:app --reload
-```
-Для ИИ-разбора через Claude задайте переменную `ANTHROPIC_API_KEY` перед запуском. Без неё всё работает на правилах.
+- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
+- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
 
-Фронтенд (из папки `frontend`):
-```
-npm install
-npm run dev        # http://localhost:5173
-```
-В `.env` укажите `VITE_API_URL=http://127.0.0.1:8000`.
+## React Compiler
 
-## Замер качества
-Из папки `backend`: `python -m evaluation.evaluate`. Результаты сохраняются в `evaluation/results.json`.
+The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
 
-Эталоны размечены вручную. Сейчас их немного, поэтому цифры показывают направление, а не надёжную статистику.
+## Expanding the Oxlint configuration
 
-| Что замеряем | Набор | Результат |
-|---|---|---|
-| Разбор запроса, правила: точность по полям | `golden_requests.json` (20), использован при настройке | 100% полей, 100% точных совпадений (оптимистично: на нём же настраивали правила) |
-| Разбор запроса, правила: точность по полям | `holdout_requests.json` (10), не использовался при настройке | 37/39 полей (95%), 8/10 точных совпадений |
-| Разбор запроса, Claude (LLM) | те же наборы | замер запускается при наличии ключа; в тестовой среде без ключа не проводился |
-| Ранжирование туров: hit@3 / MRR | 7 запросов с нужными турами | 1.0 / 1.0 на 10 турах (мало данных) |
-
-Известные ограничения правил, которые видны на отложенном наборе: не распознаются «two days» и «4-day» (дефис).
+If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
